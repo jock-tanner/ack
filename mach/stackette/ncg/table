@@ -2,7 +2,8 @@
  * Code generator table for Stackette, a 16-bit stack machine.
  *
  * Conventions:
- *   - locals are [pfp+n], n even, -128..126; parameters are above the saved
+ *   - locals are [pfp+n]; n even in -128..126 is a short operand, anything
+ *     else is the wide form (imm16, stack space); parameters are above the saved
  *     frame pointer, so EM_BSIZE is 2 (the return address is on the return
  *     stack)
  *   - the caller removes the arguments: every function returns with `retn $0`
@@ -170,8 +171,8 @@ pat loc $1>=0 && $1<=127		yields {constp8, $1}
 pat loc $1>=0-128 && $1<0		yields {constn8, $1}
 pat loc					yields {const2, $1}
 pat ldc					yields {const2, highw($1)} {const2, loww($1)}
-pat lol $1>=0-128 && $1<=126 && ($1&1)==0	yields {local2, $1}
-pat ldl $1>=0-128 && $1<=124 && ($1&1)==0	yields {local2, $1+2} {local2, $1}
+pat lol					yields {local2, $1}
+pat ldl					yields {local2, $1+2} {local2, $1}
 pat loe					yields {ext2, $1}
 pat lde					yields {ext2, $1+2} {ext2, $1}
 pat lae					yields {addr_ext, $1}
@@ -180,11 +181,11 @@ pat lal $1>=0-128 && $1<=126 && ($1&1)==0	yields {addr_local, $1}
 
 /* group 2: stores */
 
-pat stl $1>=0-128 && $1<=126 && ($1&1)==0
+pat stl
 with STACK
 	gen stpop {local2, $1}
 
-pat sdl $1>=0-128 && $1<=124 && ($1&1)==0
+pat sdl
 with STACK
 	gen stpop {local2, $1}
 	    stpop {local2, $1+2}
@@ -442,10 +443,6 @@ with STACK
 pat asp $1>126			leaving asp 126 asp $1-126
 pat asp $1<0-128		leaving asp 0-128 asp $1+128
 
-pat lol $1<0-128 || $1>126 || ($1&1)==1	leaving lal $1 loi 2
-pat ldl $1<0-128 || $1>124 || ($1&1)==1	leaving lal $1 loi 4
-pat stl $1<0-128 || $1>126 || ($1&1)==1	leaving lal $1 sti 2
-pat sdl $1<0-128 || $1>124 || ($1&1)==1	leaving lal $1 sti 4
 pat lil $1<0-128 || $1>126	leaving lol $1 loi 2
 
 /* the trap ignore mask is not used */

@@ -25,5 +25,6 @@
 %token <y_word> STDD
 %token <y_word> LEADD
 %token PFP
+%token PTOS
 
 %type <y_word> dd reg

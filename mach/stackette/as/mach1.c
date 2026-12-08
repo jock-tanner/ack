@@ -9,7 +9,7 @@
 #define K_IMM16	2	/* #expr: the word in extra */
 #define K_ABS	3	/* [expr]: the word in extra */
 #define K_PFP	4	/* [pfp+expr]: field is the byte offset */
-#define K_PTR	5	/* [tos] */
+#define K_PTR	5	/* [tos]; field 1: [ptos], the pointer is in the stack space */
 #define K_SP	7	/* [sp+k]: word k of the stack, field is k */
 #define K_IDX	6	/* [mbp+midx], ++ after, -- before: field is 0, 1, 2; 5, 6: the string forms of 1, 2 */
 

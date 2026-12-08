@@ -16,6 +16,7 @@
 {0,	REGONLY,	6,		"sr"},
 {0,	REGONLY,	7,		"ip"},
 {0,	PFP,		0,		"pfp"},
+{0,	PTOS,		0,		"ptos"},
 
 {0,	NOOPOP,		0xf800,		"nop"},
 {0,	NOOPOP,		0xfa40,		"ret"},

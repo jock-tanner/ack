@@ -105,6 +105,8 @@ dest	:	'[' expr ']'
 			{	opnd.kind = K_PTR; opnd.field = 0;
 				if ($2 != 0) serror("only [tos] is a pointer");
 			}
+	|	'[' PTOS ']'
+			{	opnd.kind = K_PTR; opnd.field = 1;}
 	|	'[' reg '+' absexp ']'
 			{	opnd.kind = K_SP; opnd.field = (short)$4;
 				if ($2 != 1) serror("only [sp+k]");

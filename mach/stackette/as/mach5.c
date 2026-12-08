@@ -65,15 +65,24 @@ void emit_gen(int op, int dd, int is_dst)
 		emit2((o << 10) | (dd << 8) | (opnd.field & 0xff));
 		return;
 	case K_PFP:
+		/* an odd offset or one that the frame operand does not reach:
+		   [pfp+imm16], 01 0011 e, the offset in the word that follows */
+		f = par_off(opnd.field);
+		if ((f & 1) || f < -128 || f > 126) {
+			emit2((FMT_GEN << 14) | (o << 10) | (dd << 8) |
+				(s << 7) | 0x26);
+			emit2(f & 0xffff);
+			return;
+		}
 		w = (FMT_PFP << 14) | (o << 10) | (dd << 8) | (s << 7) |
-			pfp_field(par_off(opnd.field));
+			pfp_field(f);
 		emit2(w);
 		return;
 	case K_REG:
 		f = opnd.field;
 		break;
 	case K_PTR:
-		f = 0x16;
+		f = opnd.field ? 0x18 : 0x16;	/* 001 1 00 e is [ptos] */
 		break;
 	case K_SP:
 		f = 0x40 | (opnd.field << 1);
