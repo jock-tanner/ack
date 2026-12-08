@@ -82,7 +82,7 @@ void emit_gen(int op, int dd, int is_dst)
 		f = opnd.field;
 		break;
 	case K_PTR:
-		f = opnd.field ? 0x18 : 0x16;	/* 001 1 00 e is [ptos] */
+		f = opnd.field ? 0x1e : 0x16;	/* 001 1 11 e is [ptos] */
 		break;
 	case K_SP:
 		f = 0x40 | (opnd.field << 1);
