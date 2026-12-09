@@ -86,8 +86,22 @@ What else knows the space of a pointer:
   space of the message pointer (the trap number says which), the kernel
   copies from the right one.
 * The system calls that take buffers (`read`, `write`, `stat`, ...) carry a
-  space bit per buffer pointer, `sys_copy` and `numap` take the segment (`D` or
-  `S`) the way they always did.
+  space bit per pointer: the call number sent to FS or MM has `SPC_P1`,
+  `SPC_P2`, `SPC_P3` (0x100, 0x200, 0x400) set for the first, second, third
+  pointer field of the message that is in the stack space. FS and MM mask
+  them off (`fs_spc`, `mm_spc`; FS saves `fs_spc` in `fp_spc` when it suspends
+  a call) and give `sys_copy` the segment `D` or `S` per pointer. The trap
+  numbers 9, 10, 11 are send, receive, sendrec with `MSG_STK`: the message is
+  in the stack space (`p_msgseg` remembers it while the process is blocked).
+* The device drivers get the bit as `DEV_STK` in `TTY_FLAGS` of the request
+  (TTY, `/dev/null` and friends via `driver.c`, which passes `PROC_STK` in the
+  process number to `m_transfer`). `numap_seg(proc, seg, ...)` is `numap` for
+  either space; `proc_seg2phys` is the address of a buffer for the code that
+  copies later (the tty's `tty_inseg`, `tty_outseg`, `tty_ioseg`). The pty and
+  the network drivers do not know the stack space yet.
+* The library: `_sendrec_s`, `_syscall_s` and the twins `read_s`, `write_s`,
+  `fstat_s`, `stat_s` (lib/stackette/spc.c, `<minix/spc.h>`); the suffix names
+  the pointers that are in the stack space.
 * `exec` of a program with a flag lays the argument block out at the top of
   its stack space; the old programs' `argv` is a data-space block as before.
 
