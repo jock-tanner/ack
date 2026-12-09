@@ -67,11 +67,29 @@ mnemonics are paid for by shrinking the inline labels (`nilb0` 60 to 48) in
 
 ## The kernel
 
-`loadmap` gives the process a stack space of its own (now it maps the pages of
-the data space twice). `fork` copies both spaces, `exec` builds the stack
-space with the arguments, the break check of `brk` concerns the data space
-only. The system calls that take buffers carry a space bit per pointer
-argument in the message.
+A program whose header has the flag `A_SEPSTK` (`a_syms` then is the size of
+its stack space in bytes) gets a separate stack space: MM allocates a block
+for it like it does for the pool (`mp_pool`), the kernel (`p_sbase`,
+`p_slen`, set by `sys_stkset`) maps it at the top of the parameter stack
+space of the process (the pages 16-n..15, the rest of the space refuses every
+access, so an overflow faults), `fork` copies it, `exec` builds the argument
+block in it, `exit` frees it. The programs without the flag keep the stack in
+the data space, as before.
+
+What else knows the space of a pointer:
+
+* `umap(rp, S, ...)` goes to the stack block; `uread`/`uwrite` of the words of
+  the parameter stack (the result of a system call, the arguments of the
+  trap) and the signal frames too.
+* The messages: a message that is a local of the sender is in the stack space,
+  a static one is in the data space. `send`, `receive` and `sendrec` carry the
+  space of the message pointer (the trap number says which), the kernel
+  copies from the right one.
+* The system calls that take buffers (`read`, `write`, `stat`, ...) carry a
+  space bit per buffer pointer, `sys_copy` and `numap` take the segment (`D` or
+  `S`) the way they always did.
+* `exec` of a program with a flag lays the argument block out at the top of
+  its stack space; the old programs' `argv` is a data-space block as before.
 
 ## The order of work
 
