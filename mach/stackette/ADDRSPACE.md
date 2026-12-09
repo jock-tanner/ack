@@ -44,15 +44,26 @@ mismatch are the list of what has to be ported.
 
 ## EM
 
-EM does not know of spaces. The instructions that read or write through a
-pointer, `loi`, `sti`, `los`, `sts`, mark the stack space in the size
-operand: bit 14 is set (`loi 0x4002` is a word read through a `__stack`
-pointer). The sizes up to 16 KiB are possible, which the stack space of 64 KiB
-needs never exceed in one access. `lol`/`stl`/`ldl`/`sdl` and `lal` already
-are stack-space things and have no flag; `lal` gives a `__stack` pointer. The
-peephole optimizer does not match the flagged sizes, the code generator
-(`ncg/table`) turns them into `[ptos]` and into `[ptos]`-based string
-instructions.
+EM does not know of spaces, so it gets new instructions. `loi`, `sti`, `los`,
+`sts` keep their meaning: a read or write through a pointer into the data
+space (everything that exists, the optimizer's patterns and the hand-written
+EM stay right). Their twins for the stack space are new opcodes:
+
+| data | stack | what |
+|------|-------|------|
+| `loi n` | `lsi n` | load n bytes through the pointer on top |
+| `sti n` | `ssi n` | store n bytes through the pointer on top |
+| `los` | `lss` | the same, n is on the stack |
+| `sts` | `sss` | |
+
+`lol`/`stl`/`ldl`/`sdl` and `lal` already are stack-space things; `lal`
+yields a `__stack` pointer, `lae` a data pointer. The optimizer gets the
+patterns that fold `lal n lsi 2` into `lol n` and the like. A copy between
+two spaces (a struct assignment) is a `lsi`/`ssi` or `loi`/`sti` pair, the
+compiler picks by the types. The opcode byte of the compact EM encoding is
+full (mnemonics 1..149, pseudos, 60 inline labels, 16 specs); the new
+mnemonics are paid for by shrinking the inline labels (`nilb0` 60 to 48) in
+`h/em_table`, from which the EM tools are generated.
 
 ## The kernel
 
