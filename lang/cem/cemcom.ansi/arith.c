@@ -18,6 +18,7 @@
 #include <alloc.h>
 #include <flt_arith.h>
 #include "arith.h"
+#include "decspecs.h"
 #include "sizes.h"
 #include "type.h"
 #include "proto.h"
@@ -668,13 +669,16 @@ void field2arith(struct expr** expp)
 	*/
 	struct type* tp = (*expp)->ex_type->tp_up;
 	struct field* fd = (*expp)->ex_type->tp_field;
+	int in_stack = ((*expp)->ex_type->tp_typequal & TQ_STACK) != 0;
 
 	(*expp)->ex_type = word_type;
+	if (tp->tp_unsigned && fd->fd_width >= 8 * (int)word_size)
+		(*expp)->ex_type = uword_type;
+	if (in_stack)
+		(*expp)->ex_type = stack_type((*expp)->ex_type);
 
 	if (tp->tp_unsigned)
 	{ /* don't worry about the sign bit */
-		if (fd->fd_width >= 8 * (int)word_size)
-			(*expp)->ex_type = uword_type;
 		ch3bin(expp, RIGHT, intexpr((arith)fd->fd_shift, INT));
 		ch3bin(expp, '&', intexpr(fd->fd_mask, INT));
 	}

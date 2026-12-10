@@ -195,7 +195,7 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	*/
 	struct type* oldtp;
 	struct expr* exp = *expp;
-	int qual_lev, ascompat = 0;
+	int qual_lev, ascompat = 0, in_stack;
 
 	if (oper == RETURN && tp->tp_fund == VOID)
 	{
@@ -212,6 +212,9 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	if (exp->ex_class == String)
 		string2pointer(exp);
 	oldtp = exp->ex_type;
+	/* the lvalue of an object in the stack space is loaded from there, even if
+	   the value is converted */
+	in_stack = exp->ex_lvalue && (oldtp->tp_typequal & TQ_STACK);
 
 	if (oldtp->tp_size <= 0 && oldtp->tp_fund != VOID)
 	{
@@ -441,6 +444,9 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	}
 	/* re-initialize exp, since *expp may have changed */
 	exp = *expp;
+	if (in_stack && exp->ex_lvalue && exp->ex_type->tp_fund != VOID
+	    && !(exp->ex_type->tp_typequal & TQ_STACK))
+		exp->ex_type = stack_type(exp->ex_type);
 	if (oper == CAST)
 	{
 		exp->ex_flags |= EX_ILVALUE;
