@@ -28,5 +28,6 @@ struct type;
 
 void do_decspecs(struct decspecs* ds);
 struct type* qualifier_type(struct type* tp, int typequal);
+struct type* stack_type(struct type* tp);
 
 #endif

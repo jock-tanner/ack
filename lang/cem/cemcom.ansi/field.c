@@ -27,6 +27,7 @@
 #include "util.h"
 #include "conversion.h"
 #include "eval.h"
+#include "blocks.h"
 
 /*	Eval_field() evaluates expressions involving bit fields.
     The various instructions are not yet optimised in the expression
@@ -76,7 +77,7 @@ void eval_field(struct expr* expr, int code)
 			EVAL(leftop, LVAL, true, NO_LABEL, NO_LABEL);
 			C_dup(pointer_size);
 			StoreLocal(tmpvar, pointer_size);
-			C_loi(word_size);
+			ind_load(word_size, STK(leftop->ex_type));
 		}
 		if (tp->tp_unsigned)
 		{
@@ -159,11 +160,11 @@ void store_field(struct field* fd, int uns, int code, struct expr* leftop, arith
 			StoreLocal(tmpvar, pointer_size);
 		}
 		LoadLocal(tmpvar, pointer_size);
-		C_loi(word_size);
+		ind_load(word_size, STK(leftop->ex_type));
 		C_and(word_size);
 		C_ior(word_size);
 		LoadLocal(tmpvar, pointer_size);
-		C_sti(word_size);
+		ind_store(word_size, STK(leftop->ex_type));
 		FreeLocal(tmpvar);
 	}
 }

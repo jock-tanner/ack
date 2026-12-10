@@ -124,6 +124,17 @@ single_decl_specifier /* non_empty */ (struct decspecs *ds;)
 		ds->ds_typequal |= TQ_CONST;
 	}
 |
+	STKSPACE
+	{	if (ds->ds_typequal & TQ_STACK)
+			error("repeated type qualifier");
+		ds->ds_typequal |= TQ_STACK;
+	}
+|
+	DATASPACE
+	{	if (ds->ds_typequal & TQ_STACK)
+			error("__data and __stack");
+	}
+|
 	[ SHORT | LONG ]
 	{	if (ds->ds_size == LONG && DOT == LONG)
 			ds->ds_size = LNGLNG;
@@ -766,6 +777,17 @@ type_qualifier_list(int *qual;)
 		{	if (*qual & TQ_CONST)
 				error("repeated type qualifier");
 			*qual |= TQ_CONST;
+		}
+	|
+		STKSPACE
+		{	if (*qual & TQ_STACK)
+				error("repeated type qualifier");
+			*qual |= TQ_STACK;
+		}
+	|
+		DATASPACE
+		{	if (*qual & TQ_STACK)
+				error("__data and __stack");
 		}
 	]*
 ;

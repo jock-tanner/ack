@@ -94,6 +94,8 @@ struct tokenname tkidf[] =	{	/* names of the identifier tokens */
 	{UNION, "union"},
 	{UNSIGNED, "unsigned"},
 	{VOLATILE, "volatile"},
+	{STKSPACE, "__stack"},
+	{DATASPACE, "__data"},
 	{WHILE, "while"},
 
 	{VOID, "void"},

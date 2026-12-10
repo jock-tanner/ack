@@ -65,10 +65,29 @@ int suitable_sz(arith sz, int al)
 	    );
 }
 
-void store_block(arith sz, int al)
+/*	Loads and stores through a pointer: stk is set if the pointer points into
+    the stack space.
+*/
+void ind_load(arith sz, int stk)
+{
+	if (stk)
+		C_lsi(sz);
+	else
+		C_loi(sz);
+}
+
+void ind_store(arith sz, int stk)
+{
+	if (stk)
+		C_ssi(sz);
+	else
+		C_sti(sz);
+}
+
+void store_block(arith sz, int al, int stk)
 {
 	if (suitable_sz(sz, al))
-		C_sti(sz);
+		ind_store(sz, stk);
 	else
 	{
 #ifndef STB
@@ -82,7 +101,7 @@ void store_block(arith sz, int al)
 		StoreLocal(dst, pointer_size);
 		C_lor((arith)1); /* push current sp */
 		StoreLocal(src, pointer_size);
-		copy_loop(sz, src, dst);
+		copy_loop(sz, src, dst, 1, stk);
 		C_asp(ATW(sz));
 		FreeLocal(dst);
 		FreeLocal(src);
@@ -102,11 +121,11 @@ void store_block(arith sz, int al)
 	}
 }
 
-void load_block(arith sz, int al)
+void load_block(arith sz, int al, int stk)
 {
 
 	if (suitable_sz(sz, al))
-		C_loi(sz);
+		ind_load(sz, stk);
 	else
 	{
 #ifndef STB
@@ -120,7 +139,7 @@ void load_block(arith sz, int al)
 		C_asp(-ATW(sz)); /* allocate stack block */
 		C_lor((arith)1); /* push & of stack block as dst	*/
 		StoreLocal(dst, pointer_size);
-		copy_loop(sz, src, dst);
+		copy_loop(sz, src, dst, stk, 1);
 		FreeLocal(dst);
 		FreeLocal(src);
 #else /* STB */
@@ -137,10 +156,10 @@ void load_block(arith sz, int al)
 	}
 }
 
-void copy_block(arith sz, int al)
+void copy_block(arith sz, int al, int dststk, int srcstk)
 {
 
-	if (suitable_sz(sz, al))
+	if (suitable_sz(sz, al) && !dststk && !srcstk)
 		C_blm(sz);
 	else
 	{
@@ -153,7 +172,7 @@ void copy_block(arith sz, int al)
 
 		StoreLocal(dst, pointer_size);
 		StoreLocal(src, pointer_size);
-		copy_loop(sz, src, dst);
+		copy_loop(sz, src, dst, srcstk, dststk);
 		FreeLocal(dst);
 		FreeLocal(src);
 #else /* STB */
@@ -165,7 +184,7 @@ void copy_block(arith sz, int al)
 }
 
 #ifndef STB
-void copy_loop(arith sz, arith src, arith dst)
+void copy_loop(arith sz, arith src, arith dst, int srcstk, int dststk)
 {
 	/* generate inline byte-copy loop */
 	label l_cont = text_label(), l_stop = text_label();
@@ -181,12 +200,12 @@ void copy_loop(arith sz, arith src, arith dst)
 	C_dup(pointer_size);
 	C_adp((arith)1);
 	StoreLocal(src, pointer_size);
-	C_loi((arith)1);
+	ind_load((arith)1, srcstk);
 	LoadLocal(dst, pointer_size);
 	C_dup(pointer_size);
 	C_adp((arith)1);
 	StoreLocal(dst, pointer_size);
-	C_sti((arith)1);
+	ind_store((arith)1, dststk);
 	C_bra(l_cont);
 	C_df_ilb(l_stop);
 	FreeLocal(tmp_sz);

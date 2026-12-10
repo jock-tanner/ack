@@ -1,10 +1,10 @@
 magic	173
 fmnem	1
-nmnem	149
-fpseu	150
+nmnem	153
+fpseu	154
 npseu	30
-filb0	180
-nilb0	60
+filb0	184
+nilb0	48
 fcst0	0
 zcst0	120
 ncst0	240
@@ -116,6 +116,8 @@ lor	r-	+p
 los	w-	-a-p+x
 lpb	--	-p+p
 lpi	p-	+p
+lsi	o-	-p+a
+lss	w-	-a-p+x
 lxa	n-	+p
 lxl	n-	+p
 mlf	w-	-a-a+a
@@ -148,6 +150,8 @@ sli	w-	-w-a+a
 slu	w-	-w-a+a
 sri	w-	-w-a+a
 sru	w-	-w-a+a
+ssi	o-	-p-a
+sss	w-	-a-p-x
 ste	g-	-w
 stf	f-	-p-w
 sti	o-	-p-a

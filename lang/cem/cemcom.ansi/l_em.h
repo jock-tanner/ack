@@ -14,8 +14,10 @@
  * to terminate the compilation process.
  */
 
-#define store_block(sz, al)
-#define load_block(sz, al)
+#define store_block(sz, al, stk)
+#define load_block(sz, al, stk)
+#define ind_load(sz, stk)
+#define ind_store(sz, stk)
 
 #define C_asp(c)
 #define C_bra(b)

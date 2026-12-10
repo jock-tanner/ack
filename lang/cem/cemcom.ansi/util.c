@@ -220,7 +220,7 @@ void LoadLocal(arith off, arith sz)
 		if (p)
 			p->t_regtype = -1;
 		C_lal(off);
-		C_loi(sz);
+		C_lsi(sz);
 	}
 }
 
@@ -245,7 +245,7 @@ void StoreLocal(arith off, arith sz)
 		if (p)
 			p->t_regtype = -1;
 		C_lal(off);
-		C_sti(sz);
+		C_ssi(sz);
 	}
 }
 

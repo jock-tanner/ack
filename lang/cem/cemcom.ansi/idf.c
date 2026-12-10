@@ -161,6 +161,11 @@ void declare_idf(struct decspecs* ds, struct declarator* dc, int lvl)
 		if (sc == 0)
 			sc = lvl == L_GLOBAL ? GLOBAL : lvl == L_FORMAL1 || lvl == L_FORMAL2 ? FORMAL : AUTO;
 
+	/* the automatic variables and the parameters are in the stack space */
+	if (options['k'] && type && lvl >= L_FORMAL2 && type->tp_fund != FUNCTION
+	    && (sc == AUTO || sc == REGISTER || sc == FORMAL))
+		type = stack_type(type);
+
 #ifdef LINT
 	check_hiding(idf, lvl, sc); /* of some idf by this idf */
 #endif /* LINT */

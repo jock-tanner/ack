@@ -104,7 +104,8 @@ void ch3mon(int oper, struct expr** expp)
 							break; /* break case ADDRESSOF */
 						}
 					}
-					(*expp)->ex_type = pointer_to((*expp)->ex_type, (*expp)->ex_type->tp_typequal);
+					(*expp)->ex_type
+					    = pointer_to((*expp)->ex_type, (*expp)->ex_type->tp_typequal & ~TQ_STACK);
 					(*expp)->ex_lvalue = 0;
 					(*expp)->ex_flags &= ~(EX_READONLY | EX_VOLATILE);
 				}

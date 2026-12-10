@@ -393,6 +393,8 @@ static char* qual2str(int qual)
 		sprintf(buf, "%sconst ", buf);
 	if (qual & TQ_VOLATILE)
 		sprintf(buf, "%svolatile ", buf);
+	if (qual & TQ_STACK)
+		sprintf(buf, "%s__stack ", buf);
 
 	return qual == 0 ? "" : buf;
 }

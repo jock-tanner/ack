@@ -402,7 +402,8 @@ void EVAL(struct expr* expr, int val, int code, label true_label, label false_la
 					{
 						EVAL(right, LVAL, true, NO_LABEL, NO_LABEL);
 						EVAL(left, LVAL, true, NO_LABEL, NO_LABEL);
-						copy_block(tp->tp_size, tp->tp_align);
+						copy_block(tp->tp_size, tp->tp_align, STK(left->ex_type),
+						    right->ex_class == Oper && right->OP_OPER == '(' ? 1 : STK(right->ex_type));
 						break;
 					}
 					EVAL(right, RVAL, true, NO_LABEL, NO_LABEL);
@@ -416,12 +417,12 @@ void EVAL(struct expr* expr, int val, int code, label true_label, label false_la
 							arith tmp = LocalPtrVar();
 							C_dup(pointer_size);
 							StoreLocal(tmp, pointer_size);
-							store_block(tp->tp_size, tp->tp_align);
+							store_block(tp->tp_size, tp->tp_align, STK(left->ex_type));
 							LoadLocal(tmp, pointer_size);
 							FreeLocal(tmp);
 						}
 						else
-							store_block(tp->tp_size, tp->tp_align);
+							store_block(tp->tp_size, tp->tp_align, STK(left->ex_type));
 					}
 					else
 					{
@@ -494,7 +495,7 @@ void EVAL(struct expr* expr, int val, int code, label true_label, label false_la
 						tmp = LocalPtrVar();
 						C_dup(pointer_size);
 						StoreLocal(tmp, pointer_size);
-						C_loi(left->ex_type->tp_size);
+						ind_load(left->ex_type->tp_size, STK(left->ex_type));
 					}
 					if (gencode && (oper == POSTINCR || oper == POSTDECR))
 						C_dup(ATW(left->ex_type->tp_size));
@@ -515,21 +516,21 @@ void EVAL(struct expr* expr, int val, int code, label true_label, label false_la
 					else if (compl == 1)
 					{
 						EVAL(left, LVAL, true, NO_LABEL, NO_LABEL);
-						C_sti(left->ex_type->tp_size);
+						ind_store(left->ex_type->tp_size, STK(left->ex_type));
 						if (dupval)
 						{
 							EVAL(left, LVAL, true, NO_LABEL, NO_LABEL);
-							C_loi(left->ex_type->tp_size);
+							ind_load(left->ex_type->tp_size, STK(left->ex_type));
 						}
 					}
 					else
 					{
 						LoadLocal(tmp, pointer_size);
-						C_sti(left->ex_type->tp_size);
+						ind_store(left->ex_type->tp_size, STK(left->ex_type));
 						if (dupval)
 						{
 							LoadLocal(tmp, pointer_size);
-							C_loi(left->ex_type->tp_size);
+							ind_load(left->ex_type->tp_size, STK(left->ex_type));
 						}
 						FreeLocal(tmp);
 					}
@@ -634,7 +635,7 @@ void EVAL(struct expr* expr, int val, int code, label true_label, label false_la
 							C_lfr(pointer_size);
 							if (val == RVAL)
 							{
-								load_block(tp->tp_size, (int)word_size);
+								load_block(tp->tp_size, (int)word_size, 1); /* from retspace */
 								FreeLocal(retspace);
 							}
 						}
@@ -765,7 +766,7 @@ void EVAL(struct expr* expr, int val, int code, label true_label, label false_la
 				if (expr->ex_type->tp_fund == FLOAT || expr->ex_type->tp_fund == DOUBLE
 				    || expr->ex_type->tp_fund == LNGDBL)
 					fp_used = 1;
-				load_block(expr->ex_type->tp_size, expr->ex_type->tp_align);
+				load_block(expr->ex_type->tp_size, expr->ex_type->tp_align, STK(expr->ex_type));
 			}
 			break;
 		}
@@ -968,7 +969,7 @@ void store_val(struct value* vl, struct type* tp)
 	if (vl->vl_class == Const)
 	{ /* absolute addressing */
 		load_cst(wval, pointer_size);
-		store_block(tp->tp_size, tp->tp_align);
+		store_block(tp->tp_size, tp->tp_align, 0);
 		return;
 	}
 	if (tp->tp_align % word_align == 0)
@@ -993,7 +994,7 @@ void store_val(struct value* vl, struct type* tp)
 			else
 			{
 				C_lae_dnam(id->id_text, val);
-				store_block(tp->tp_size, tp->tp_align);
+				store_block(tp->tp_size, tp->tp_align, 0);
 			}
 		}
 		else
@@ -1004,7 +1005,7 @@ void store_val(struct value* vl, struct type* tp)
 			else
 			{
 				AddrLocal(df->df_address + val);
-				store_block(tp->tp_size, tp->tp_align);
+				store_block(tp->tp_size, tp->tp_align, 1);
 			}
 		}
 	}
@@ -1020,7 +1021,7 @@ void store_val(struct value* vl, struct type* tp)
 		else
 		{
 			C_lae_dlb(dlb, val);
-			store_block(tp->tp_size, tp->tp_align);
+			store_block(tp->tp_size, tp->tp_align, 0);
 		}
 	}
 }
@@ -1052,7 +1053,7 @@ void load_val(struct expr* expr, int rlval)
 		if (rvalue)
 		{ /* absolute addressing */
 			load_cst(wval, pointer_size);
-			load_block(tp->tp_size, tp->tp_align);
+			load_block(tp->tp_size, tp->tp_align, 0);
 		}
 		else /* integer, unsigned, long, enum etc	*/
 			load_cst(wval, tp->tp_size);
@@ -1079,7 +1080,7 @@ void load_val(struct expr* expr, int rlval)
 			else
 			{
 				C_lae_dlb(expr->VL_LBL, val);
-				load_block(tp->tp_size, tp->tp_align);
+				load_block(tp->tp_size, tp->tp_align, 0);
 			}
 		}
 		else
@@ -1117,7 +1118,7 @@ void load_val(struct expr* expr, int rlval)
 					else
 					{
 						C_lae_dnam(id->id_text, val);
-						load_block(tp->tp_size, tp->tp_align);
+						load_block(tp->tp_size, tp->tp_align, 0);
 					}
 				}
 				else
@@ -1136,7 +1137,7 @@ void load_val(struct expr* expr, int rlval)
 					else
 					{
 						AddrLocal(df->df_address + val);
-						load_block(tp->tp_size, tp->tp_align);
+						load_block(tp->tp_size, tp->tp_align, 1);
 					}
 				}
 				else

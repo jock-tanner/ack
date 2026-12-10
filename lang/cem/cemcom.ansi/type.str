@@ -67,6 +67,7 @@ struct type
 */
 #define TQ_VOLATILE 0x01
 #define TQ_CONST    0x02
+#define TQ_STACK    0x04 /* the object is in the stack space (__stack) */
 
 extern struct type *schar_type, *uchar_type, *short_type, *ushort_type, *word_type, *uword_type,
     *int_type, *uint_type, *long_type, *ulong_type, *lnglng_type, *ulnglng_type, *float_type,

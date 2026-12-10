@@ -100,6 +100,12 @@ lal sdf samesign($1,$1+$2):     sdl $1+$2
 lal stf samesign($1,$1+$2):     stl $1+$2
 lal sti $2==w:  stl $1
 lal sti $2==2*w:        sdl $1
+
+/* the same for the stack space: lsi and ssi through a pointer made by lal */
+lal lsi $2==w:  lol $1
+lal lsi $2==2*w:        ldl $1
+lal ssi $2==w:  stl $1
+lal ssi $2==2*w:        sdl $1
 #ifdef INT
 lde lde $2==$1-2*w:     lae $2  loi 4*w
 lde loe $2==$1-w:       lae $2  loi 3*w

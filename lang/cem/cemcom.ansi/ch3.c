@@ -160,6 +160,9 @@ void ch3sel(struct expr** expp, int oper, struct idf* idf)
 		exp->ex_lvalue = (sd->sd_type->tp_fund != ARRAY);
 		exp->ex_flags &= ~EX_ILVALUE;
 	}
+	/* a member of an object in the stack space is in the stack space */
+	if ((tp->tp_typequal & TQ_STACK) && exp->ex_type != error_type)
+		exp->ex_type = stack_type(exp->ex_type);
 	if ((sd->sd_type->tp_typequal & TQ_CONST) || (tp->tp_typequal & TQ_CONST))
 		exp->ex_flags |= EX_READONLY;
 	if ((sd->sd_type->tp_typequal & TQ_VOLATILE) || (tp->tp_typequal & TQ_VOLATILE))
@@ -331,6 +334,13 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	}
 	else if (oldtp->tp_fund == POINTER && tp->tp_fund == POINTER)
 	{
+		/* The stack space and the data space are different spaces. */
+		if (oper != CAST && tp->tp_up && oldtp->tp_up
+		    && ((tp->tp_up->tp_typequal ^ oldtp->tp_up->tp_typequal) & TQ_STACK)
+		    && !(oldtp->tp_up->tp_fund == FUNCTION || tp->tp_up->tp_fund == FUNCTION))
+			expr_error(exp, "pointer to the %s space used as pointer to the %s space",
+			    (oldtp->tp_up->tp_typequal & TQ_STACK) ? "stack" : "data",
+			    (tp->tp_up->tp_typequal & TQ_STACK) ? "stack" : "data");
 		switch (oper)
 		{
 			case EQUAL:
@@ -452,7 +462,7 @@ int equal_type(struct type* tp, struct type* otp, int qual_lev, int diag)
 			return 0;
 	}
 
-	if (qual_lev >= 0 && tp->tp_typequal != otp->tp_typequal)
+	if (qual_lev >= 0 && (tp->tp_typequal & ~TQ_STACK) != (otp->tp_typequal & ~TQ_STACK))
 	{
 		strict("missing or illegal qualifiers");
 	}
@@ -486,6 +496,13 @@ int equal_type(struct type* tp, struct type* otp, int qual_lev, int diag)
 			return equal_type(tp->tp_up, otp->tp_up, qual_lev /* ??? +1 */, diag);
 
 		case POINTER:
+			/* a pointer to the stack space is not a pointer to the data space */
+			if ((tp->tp_up->tp_typequal ^ otp->tp_up->tp_typequal) & TQ_STACK)
+			{
+				if (diag)
+					error("pointers to different address spaces");
+				return 0;
+			}
 			return equal_type(tp->tp_up, otp->tp_up, qual_lev + 1, diag);
 
 		case FIELD:

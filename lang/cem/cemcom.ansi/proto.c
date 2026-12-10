@@ -139,7 +139,7 @@ void add_proto(struct proto* pl, struct decspecs* ds, struct declarator* dc, int
 		newdef->next = def;
 		newdef->df_level = lvl;
 		newdef->df_sc = sc;
-		newdef->df_type = type;
+		newdef->df_type = options['k'] ? stack_type(type) : type;
 		newdef->df_formal_array = formal_array;
 		newdef->df_file = idf->id_file;
 		newdef->df_line = idf->id_line;

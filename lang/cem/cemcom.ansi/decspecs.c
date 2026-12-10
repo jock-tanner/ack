@@ -148,6 +148,20 @@ void do_decspecs(struct decspecs* ds)
 	ds->ds_type = qualifier_type(tp, ds->ds_typequal);
 }
 
+/*	The type of an object in the stack space: tp with the __stack qualifier.
+ An array is an array of such objects.
+ */
+struct type* stack_type(struct type* tp)
+{
+	if (tp->tp_typequal & TQ_STACK)
+		return tp;
+	if (tp->tp_fund == ARRAY)
+		return array_of(stack_type(tp->tp_up), tp->tp_nel, tp->tp_typequal);
+	if (tp->tp_fund == FUNCTION)
+		return tp;
+	return qualifier_type(tp, tp->tp_typequal | TQ_STACK);
+}
+
 /*	Make tp into a qualified type. This is not as trivial as it
  may seem. If tp is a fundamental type the qualified type is
  either existent or will be generated.

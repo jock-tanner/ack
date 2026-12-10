@@ -91,6 +91,11 @@ dropnos "st.under null" .
 ldbtos "ldb.tos [tos]" .
 stbind "stb.under [tos]" .
 ldundind "ld.under [tos]" .
+ldindp "ld.tos [ptos]" .
+stindp "st.under [ptos]" .
+ldbtosp "ldb.tos [ptos]" .
+stbindp "stb.under [ptos]" .
+ldundindp "ld.under [ptos]" .
 ldtos "ld.tos" imm8:ro .
 callpop "call pop" .
 sxttos "sxt tos" .
@@ -661,6 +666,53 @@ with STACK
 pat sti $1==2
 with STACK
 	gen stind .
+	    stnull .
+
+/* the same through a pointer into the stack space (lsi, ssi) */
+
+pat lsi $1>4 && ($1&1)==0
+with STACK
+	gen addtos {const2, $1-2}
+	    ldundindp .
+	    subtos {const2, $1-2}
+	leaving lsi $1-2
+
+pat ssi $1>4 && ($1&1)==0
+with STACK
+	gen stindp .
+	    addtos {constp8, 2}
+	leaving ssi $1-2
+
+pat lsi $1==2
+with STACK
+	gen ldindp .
+
+pat ssi $1==2
+with STACK
+	gen stindp .
+	    stnull .
+
+pat lsi $1==1
+with STACK
+	gen ldbtosp .
+
+pat ssi $1==1
+with STACK
+	gen stbindp .
+	    stnull .
+
+pat lsi $1==4
+with STACK
+	gen addtos {constp8, 2}
+	    ldundindp .
+	    subtos {constp8, 2}
+	    ldindp .
+
+pat ssi $1==4
+with STACK
+	gen stindp .
+	    addtos {constp8, 2}
+	    stindp .
 	    stnull .
 
 /* group 6: branches */

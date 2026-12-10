@@ -211,6 +211,11 @@ next_option: /* to allow combined one-char options */
 					             a count (Stackette) */
 						options['y'] = 1;
 						break;
+					case 'k': /* the automatic variables and the parameters are
+					             in the stack space (__stack), not in the data
+					             space (Stackette) */
+						options['k'] = 1;
+						break;
 					case 'S': /* initial struct alignment	*/
 						if (sz != (arith)0)
 							struct_align = sz;
