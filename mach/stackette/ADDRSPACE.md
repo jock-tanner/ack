@@ -34,13 +34,36 @@ The stackette has a data space and a stack space, 64 KiB each. The C compiler
 
 ## The library
 
-Where a function takes a pointer, the library has twins by suffix: `strcpy`
-(data, data), `strcpy_s` (stack destination, stack source), and the mixed ones
-by the two letters of the destination and the source for the ones that move
-data (`memcpy_ds`: data destination, stack source), `read` / `read_s` for the
-system calls (the kernel copies from or to the space that the message says).
-The ones that make no sense get no twin. The compiler's errors for a
-mismatch are the list of what has to be ported.
+`-Vk` makes the automatics and the parameters of a compilation unit live in the
+stack space (the explicit `__stack` and `__data` are always understood), and the
+library is built with it (`-Vk -D_ADDRSPACE`; `_ADDRSPACE` makes `va_list` a
+pointer into the stack space).
+
+Where a function takes a pointer, the library has twins, named by a letter for
+each pointer parameter in order, `d` for the data space and `s` for the stack
+space: `strcpy_sd` is a stack destination and a data source, `read_s` a stack
+buffer, `sigaction_ds` a data `act` and a stack `oact`. For `strtol` and
+`strtod` the two letters are the space of the string and of the variable
+`*endptr` is. `cemcom` calls the twin by itself when the pointers passed do
+not have the spaces of the prototype and a function named `<name>_<letters>`
+is declared (so `strcpy(buf, "x")` with a local `buf` is `strcpy_sd`); the
+result then has the type of the twin's. The library itself, which calls the
+system calls by their `_name`, finds `_<name>_<letters>`.
+
+The twins are declared in the headers of the functions (`<minix/twins.h>`,
+generated, and `<string.h>`, `<stdlib.h>`, `<stdio.h>`). Where it is cheap
+they work in the stack space directly (`strcpy_sd`, `fgets_sd`, `read_s`,
+`sprintf_sd`); the system calls that copy a structure or a string copy it
+through a static object in the data space and call the ordinary function
+(`stackette/gentwin.py` writes them, a file for each so that a program gets only
+the ones that it uses). A null pointer constant is a pointer to any space.
+
+`printf` has `%s`, `%p` for the data space and `%S`, `%P` for the stack space.
+`sprintf_sd`, `snprintf_sd`, `vsprintf_sd` and `vsnprintf_sd` write to the
+stack space. The scanf family takes data pointers only so far.
+
+What does not fit (a pointer to a local that is stored away, `&local` in a
+list head) is made static or allocated, which the compiler's errors point out.
 
 ## EM
 
