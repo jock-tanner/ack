@@ -339,6 +339,7 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	{
 		/* The stack space and the data space are different spaces. */
 		if (oper != CAST && tp->tp_up && oldtp->tp_up
+		    && !(is_cp_cst(exp) && exp->VL_VALUE == 0) /* null: any space */
 		    && ((tp->tp_up->tp_typequal ^ oldtp->tp_up->tp_typequal) & TQ_STACK)
 		    && !(oldtp->tp_up->tp_fund == FUNCTION || tp->tp_up->tp_fund == FUNCTION))
 			expr_error(exp, "pointer to the %s space used as pointer to the %s space",
