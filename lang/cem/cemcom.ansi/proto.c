@@ -6,6 +6,7 @@
 /*  P R O T O T Y P E   F I D D L I N G  */
 
 #include <stddef.h>
+#include <string.h>
 #include <stdbool.h>
 #include <assert.h>
 #include "parameters.h"
@@ -420,6 +421,74 @@ void remove_proto_idfs(struct proto* pl)
 	}
 }
 
+/*	A function that takes pointers into the data space and is called with
+ pointers into the stack space (or the other way round) can have a twin whose
+ name has a suffix with a letter for each pointer parameter: 'd' for the data
+ space and 's' for the stack space, like strcpy_sd (stack destination, data
+ source), read_s, stat_ds. If the twin is declared it is called instead.
+ */
+static int space_twin(struct expr* left, struct expr*** estack, int ecnt, struct proto** pstack,
+    int pcnt)
+{
+	char name[128];
+	char suffix[16];
+	int n = 0, mismatch = 0, k, p;
+	struct idf* idf = left->VL_IDF;
+	struct idf* twin;
+	struct def* def;
+	struct expr newex;
+	struct token save;
+	size_t len;
+
+	if (!idf || left->ex_type->tp_fund != FUNCTION)
+		return 0;
+	for (k = ecnt, p = pcnt; k >= 0 && p >= 0 && !(pstack[p]->pl_flag & PL_ELLIPSIS); k--, p--)
+	{
+		struct type* pt = pstack[p]->pl_type;
+		struct type* at = (*estack[k])->ex_type;
+		struct type* tt;
+		int base, arg;
+
+		if (!pt || pt->tp_fund != POINTER || pt->tp_up->tp_fund == FUNCTION)
+			continue;
+		if (n >= (int)sizeof(suffix) - 1)
+			return 0;
+		base = (pt->tp_up->tp_typequal & TQ_STACK) != 0;
+		tt = (at->tp_fund == POINTER || at->tp_fund == ARRAY) ? at->tp_up : (struct type*)0;
+		arg = tt ? (tt->tp_typequal & TQ_STACK) != 0 : base;
+		if (tt && tt->tp_fund == FUNCTION)
+			arg = base;
+		if (arg != base)
+			mismatch = 1;
+		suffix[n++] = arg ? 's' : 'd';
+	}
+	if (!mismatch)
+		return 0;
+	suffix[n] = '\0';
+	len = strlen(idf->id_text);
+	if (len + n + 2 > sizeof(name))
+		return 0;
+	strcpy(name, idf->id_text);
+	name[len] = '_';
+	strcpy(name + len + 1, suffix);
+	twin = str2idf(name, 0);
+	def = twin->id_def;
+	if (!def || def->df_type->tp_fund != FUNCTION)
+		return 0;
+	/* the call is of the twin */
+	save = dot;
+	dot.tk_idf = twin;
+	newex = *left;
+	idf2expr(&newex);
+	dot = save;
+	left->ex_type = newex.ex_type;
+	left->ex_lvalue = newex.ex_lvalue;
+	left->ex_flags = newex.ex_flags;
+	left->ex_class = newex.ex_class;
+	left->EX_VALUE = newex.EX_VALUE;
+	return 1;
+}
+
 void call_proto(struct expr** expp)
 {
 	/*	If the function specified by (*expp)->OP_LEFT has a prototype,
@@ -490,6 +559,13 @@ void call_proto(struct expr** expp)
 		else
 		{
 			pstack[0] = &ellipsis;
+		}
+
+		if (pcnt >= 0 && left != NILEXPR && ISNAME(left)
+		    && space_twin(left, estack, ecnt, pstack, pcnt))
+		{
+			call_proto(expp); /* with the prototype of the twin */
+			return;
 		}
 
 		for (ecnt; ecnt >= 0; ecnt--)
