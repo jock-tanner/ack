@@ -564,6 +564,8 @@ void call_proto(struct expr** expp)
 		if (pcnt >= 0 && left != NILEXPR && ISNAME(left)
 		    && space_twin(left, estack, ecnt, pstack, pcnt))
 		{
+			/* the result has the type of the twin's */
+			(*expp)->ex_type = left->ex_type->tp_up;
 			call_proto(expp); /* with the prototype of the twin */
 			return;
 		}
