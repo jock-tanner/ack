@@ -195,7 +195,7 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	*/
 	struct type* oldtp;
 	struct expr* exp = *expp;
-	int qual_lev, ascompat = 0, in_stack;
+	int qual_lev, ascompat = 0, in_stack, was_lvalue;
 
 	if (oper == RETURN && tp->tp_fund == VOID)
 	{
@@ -214,7 +214,8 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	oldtp = exp->ex_type;
 	/* the lvalue of an object in the stack space is loaded from there, even if
 	   the value is converted */
-	in_stack = exp->ex_lvalue && (oldtp->tp_typequal & TQ_STACK);
+	was_lvalue = exp->ex_lvalue;
+	in_stack = was_lvalue && (oldtp->tp_typequal & TQ_STACK);
 
 	if (oldtp->tp_size <= 0 && oldtp->tp_fund != VOID)
 	{
@@ -448,6 +449,16 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 	if (in_stack && exp->ex_lvalue && exp->ex_type->tp_fund != VOID
 	    && !(exp->ex_type->tp_typequal & TQ_STACK))
 		exp->ex_type = stack_type(exp->ex_type);
+	else if (was_lvalue && !in_stack && exp->ex_lvalue
+	    && (exp->ex_type->tp_typequal & TQ_STACK)
+	    && exp->ex_type->tp_fund != ARRAY
+	    && exp->ex_type->tp_fund != FUNCTION)
+	{
+		/* the object is in the data space, not where the type that it
+		   was changed to says */
+		exp->ex_type = qualifier_type(exp->ex_type,
+		    exp->ex_type->tp_typequal & ~TQ_STACK);
+	}
 	if (oper == CAST)
 	{
 		exp->ex_flags |= EX_ILVALUE;
