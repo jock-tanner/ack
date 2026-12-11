@@ -169,7 +169,8 @@ void emit_addp(int base, int reg, int bytes)
 
 /*
  * The epilogue of a variadic function: the caller has put n = parameter
- * words - r at [pfp+0], and the result goes to [pfp+2n] through a pointer.
+ * words - r at [pfp+0], and the result goes to [pfp+2n] through a pointer into
+ * the stack space (ptos).
  * The variadic ret takes n from [pfp+0] too.
  */
 static void emit_retv(int words)
@@ -182,7 +183,7 @@ static void emit_retv(int words)
 		emit2((2 << 14) | (OP_ADD << 10) | (0 << 8) | 0x40);	/* add tos, tos */
 		emit2((2 << 14) | (OP_ADD << 10) | (2 << 8) | 0x40);	/* add push, tos */
 		for (i = 0; i < words; i++) {
-			emit2((2 << 14) | (OP_ST << 10) | (3 << 8) | 0x16);
+			emit2((2 << 14) | (OP_ST << 10) | (3 << 8) | 0x1e);
 			if (i < words - 1)
 				emit2((OP_ADD << 10) | 2);
 		}
