@@ -533,6 +533,22 @@ void check_formals(struct idf* idf, struct declarator* dc)
 	dc->dc_formal = 0;
 }
 
+static void main_args_stack(struct def* df)
+{
+	/*	The argument vector and the environment of main() are built in
+	 the stack space (ADDRSPACE.md), whatever the declaration says:
+	 char **argv is __stack char *__stack *argv.
+	 */
+	struct type* tp = df->df_type;
+	struct type* inner;
+
+	if (tp->tp_fund != POINTER || tp->tp_up->tp_fund != POINTER)
+		return;
+	inner = tp->tp_up;
+	inner = pointer_to(stack_type(inner->tp_up), inner->tp_typequal | TQ_STACK);
+	df->df_type = stack_type(pointer_to(inner, tp->tp_typequal & ~TQ_STACK));
+}
+
 void declare_formals(struct idf* idf, arith* fp)
 {
 	/*	Declares those formals as int that haven't been declared
@@ -583,6 +599,8 @@ void declare_formals(struct idf* idf, arith* fp)
 			continue;
 		}
 
+		if (options['k'] && !strcmp(idf->id_text, "main"))
+			main_args_stack(df);
 		df->df_address = f_offset;
 		/*	the alignment convention for parameters is: align on
 		 word boundaries, i.e. take care that the following
