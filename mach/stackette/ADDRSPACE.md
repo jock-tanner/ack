@@ -58,6 +58,14 @@ through a static object in the data space and call the ordinary function
 (`stackette/gentwin.py` writes them, a file for each so that a program gets only
 the ones that it uses). A null pointer constant is a pointer to any space.
 
+`execve`, `execv` and `execvp` have twins for a path and argument vectors
+(`execve_ssd`: stack path, stack `argv` with its strings, data `envp`) that
+build the frame in the data space and pass the path to MM with `SPC_P1`. A
+vector is wholly in one space (a data vector of stack strings has no twin); the
+default environment, `environ`, is a data vector. The variable-argument
+`execl`, `execle` and `execlp` have no twins: their arguments have no
+prototype to find the space from (use `execv` and a vector).
+
 `printf` has `%s`, `%p` for the data space and `%S`, `%P` for the stack space.
 `sprintf_sd`, `snprintf_sd`, `vsprintf_sd` and `vsnprintf_sd` write to the
 stack space. The scanf family takes data pointers only so far.
