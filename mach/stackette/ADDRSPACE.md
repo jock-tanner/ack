@@ -58,6 +58,14 @@ through a static object in the data space and call the ordinary function
 (`stackette/gentwin.py` writes them, a file for each so that a program gets only
 the ones that it uses). A null pointer constant is a pointer to any space.
 
+`scanf`-family conversions store through a data pointer unless the `S`
+modifier is given (`%Sd`, `%Slf`, `%Ss`, `%S[`, `%Sc`, `%Sn`), then through a
+pointer to the stack space; `sscanf_sd`/`vsscanf_sd` read a string in the stack
+space (copied to the heap). A process with a stack space is linked with
+`libfps.a` (the floating point on static data temporaries, operands passed by
+`__stack` pointers) instead of `libfp.a`, and with `frexp.e`/`modf.e` that load
+their parameters with `lol`.
+
 `execve`, `execv` and `execvp` have twins for a path and argument vectors
 (`execve_ssd`: stack path, stack `argv` with its strings, data `envp`) that
 build the frame in the data space and pass the path to MM with `SPC_P1`. A
