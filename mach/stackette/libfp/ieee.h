@@ -37,6 +37,12 @@ typedef long i32;
 int fp_round;		/* rounding mode */
 int fp_flags;		/* exception flags */
 
+/* the operands and results of the wrappers of fpwrap */
+#ifdef FP_CORE
+u32 fpi_a[2], fpi_b[2], fpi_r[2], fpi_s[2];
+int fpi_e;
+#endif
+
 /* a 64 bit integer, as a pair of u32 */
 typedef struct { u32 hi, lo; } u64;
 
@@ -67,11 +73,100 @@ typedef struct {
 static const fmt F32 = {24, 127, 8};
 static const fmt F64 = {53, 1023, 11};
 
-/* ---- 64 bit helpers ---- */
+
+/*
+ * The file is built in parts, one object each (fpi_<part>.c defines FP_<PART>
+ * and includes it), so that a program links only what it uses: the helpers
+ * (CORE), the shared bodies of the operations (ADDC, MULC, DIVC, CVTC, CMP,
+ * FIFC), and the entry points on 8 bytes (ADD, MUL, DIV, CVT, REL, FIF) and
+ * on 4 bytes (ADD32, ...). The tests compile it whole, with -DHOST.
+ */
+#ifdef HOST
+#define LOCAL static
+#define FP_CORE
+#define FP_ADDC
+#define FP_ADD
+#define FP_ADD32
+#define FP_MULC
+#define FP_MUL
+#define FP_MUL32
+#define FP_DIVC
+#define FP_DIV
+#define FP_DIV32
+#define FP_CVTC
+#define FP_CVT
+#define FP_CVT32
+#define FP_CMP
+#define FP_REL
+#define FP_REL32
+#define FP_FIFC
+#define FP_FIF
+#define FP_FIF32
+#else
+#define LOCAL
+#define shl64 fpi_shl64
+#define shr64j fpi_shr64j
+#define add64 fpi_add64
+#define sub64 fpi_sub64
+#define cmp64 fpi_cmp64
+#define clz64 fpi_clz64
+#define mul32 fpi_mul32
+#define mul64 fpi_mul64
+#define bit64 fpi_bit64
+#define split64 fpi_split64
+#define roundup fpi_roundup
+#define pack fpi_pack
+#define unpack fpi_unpack
+#define put_nan fpi_put_nan
+#define put_inf fpi_put_inf
+#define put_zero fpi_put_zero
+#define nan_result fpi_nan_result
+#define addsub fpi_addsub
+#define mul fpi_mul
+#define divide fpi_divide
+#define from_int fpi_from_int
+#define to_int fpi_to_int
+#define compare fpi_compare
+#define frexp_ fpi_frexp_
+#define fif_ fpi_fif_
+#endif
 
 #define ZERO64(x)	((x).hi == 0 && (x).lo == 0)
+#define SNAN(n)	((n).kind == K_NAN && !(n).e)
 
-static void
+LOCAL void shl64(u64 *x, int n);
+LOCAL void shr64j(u64 *x, int n);
+LOCAL int add64(u64 *a, u64 *b, u64 *r);
+LOCAL void sub64(u64 *a, u64 *b, u64 *r);
+LOCAL int cmp64(u64 *a, u64 *b);
+LOCAL int clz64(u64 *x);
+LOCAL void mul32(u32 a, u32 b, u64 *r);
+LOCAL void mul64(u64 *a, u64 *b, u64 *hi, u64 *lo);
+LOCAL void bit64(u64 *x, int n);
+LOCAL void split64(u64 *m, int n, u64 *low);
+LOCAL int roundup(int sign, u64 *low, int sh, int lsb);
+LOCAL void pack(const fmt *f, int sign, int e, u64 m0, u32 *w);
+LOCAL void unpack(const fmt *f, u32 *w, num *n);
+LOCAL void put_nan(const fmt *f, u32 *w);
+LOCAL void put_inf(const fmt *f, int sign, u32 *w);
+LOCAL void put_zero(const fmt *f, int sign, u32 *w);
+LOCAL int nan_result(const fmt *f, num *a, num *b, u32 *w);
+LOCAL void addsub(const fmt *f, u32 *wa, u32 *wb, int sub, u32 *w);
+LOCAL void mul(const fmt *f, u32 *wa, u32 *wb, u32 *w);
+LOCAL void divide(const fmt *f, u32 *wa, u32 *wb, u32 *w);
+LOCAL void from_int(const fmt *f, int sign, u32 v, u32 *w);
+LOCAL u32 to_int(const fmt *f, u32 *w, int is_signed);
+LOCAL int compare(const fmt *f, u32 *wa, u32 *wb, int sig);
+LOCAL void frexp_(const fmt *f, u32 *w, u32 *r, int *e);
+LOCAL void fif_(const fmt *f, u32 *x, u32 *y, u32 *ip, u32 *fp);
+
+static u32 ta, tb, tr;
+
+#ifdef FP_CORE
+/* ---- 64 bit helpers ---- */
+
+
+LOCAL void
 shl64(u64 *x, int n)
 {
 	if (n == 0) return;
@@ -86,7 +181,7 @@ shl64(u64 *x, int n)
 }
 
 /* shift right, the bits shifted out are or'ed into the lowest bit */
-static void
+LOCAL void
 shr64j(u64 *x, int n)
 {
 	int lost;
@@ -112,7 +207,7 @@ shr64j(u64 *x, int n)
 }
 
 /* a + b, returns the carry */
-static int
+LOCAL int
 add64(u64 *a, u64 *b, u64 *r)
 {
 	u32 lo = a->lo + b->lo;
@@ -128,7 +223,7 @@ add64(u64 *a, u64 *b, u64 *r)
 }
 
 /* a - b, a >= b */
-static void
+LOCAL void
 sub64(u64 *a, u64 *b, u64 *r)
 {
 	u32 lo = a->lo - b->lo;
@@ -138,7 +233,7 @@ sub64(u64 *a, u64 *b, u64 *r)
 	r->lo = lo;
 }
 
-static int
+LOCAL int
 cmp64(u64 *a, u64 *b)
 {
 	if (a->hi != b->hi) return a->hi < b->hi ? -1 : 1;
@@ -147,7 +242,7 @@ cmp64(u64 *a, u64 *b)
 }
 
 /* count the leading zeroes, x != 0 */
-static int
+LOCAL int
 clz64(u64 *x)
 {
 	int n = 0;
@@ -163,7 +258,7 @@ clz64(u64 *x)
 }
 
 /* 32 x 32 -> 64 */
-static void
+LOCAL void
 mul32(u32 a, u32 b, u64 *r)
 {
 	u32 a0 = a & 0xFFFF, a1 = a >> 16;
@@ -176,7 +271,7 @@ mul32(u32 a, u32 b, u64 *r)
 }
 
 /* 64 x 64 -> 128, hi and lo halves */
-static void
+LOCAL void
 mul64(u64 *a, u64 *b, u64 *hi, u64 *lo)
 {
 	u64 t;
@@ -217,7 +312,7 @@ mul64(u64 *a, u64 *b, u64 *hi, u64 *lo)
 /* ---- rounding and packing ---- */
 
 /* x = the bit n */
-static void
+LOCAL void
 bit64(u64 *x, int n)
 {
 	x->hi = x->lo = 0;
@@ -226,7 +321,7 @@ bit64(u64 *x, int n)
 }
 
 /* clear the n lowest bits of m and return them in low */
-static void
+LOCAL void
 split64(u64 *m, int n, u64 *low)
 {
 	if (n >= 32) {
@@ -247,7 +342,7 @@ split64(u64 *m, int n, u64 *low)
 
 /* is the value rounded up? low: the bits below the rounding position, sh the
  * position, lsb the lowest bit of the part that is kept */
-static int
+LOCAL int
 roundup(int sign, u64 *low, int sh, int lsb)
 {
 	static u64 half;
@@ -272,7 +367,7 @@ roundup(int sign, u64 *low, int sh, int lsb)
  * (bit 63 set) and has the sticky bit in bit 0 (below the precision, so it
  * can't be mistaken for a significant bit).
  */
-static void
+LOCAL void
 pack(const fmt *f, int sign, int e, u64 m0, u32 *w)
 {
 	int p = f->p;
@@ -359,7 +454,7 @@ pack(const fmt *f, int sign, int e, u64 m0, u32 *w)
 
 /* ---- unpacking ---- */
 
-static void
+LOCAL void
 unpack(const fmt *f, u32 *w, num *n)
 {
 	u32 ef, fh, fl;
@@ -422,7 +517,7 @@ unpack(const fmt *f, u32 *w, num *n)
 }
 
 /* the canonical quiet NaN */
-static void
+LOCAL void
 put_nan(const fmt *f, u32 *w)
 {
 	if (f->p == 24) {
@@ -433,7 +528,7 @@ put_nan(const fmt *f, u32 *w)
 	}
 }
 
-static void
+LOCAL void
 put_inf(const fmt *f, int sign, u32 *w)
 {
 	if (f->p == 24) {
@@ -444,7 +539,7 @@ put_inf(const fmt *f, int sign, u32 *w)
 	}
 }
 
-static void
+LOCAL void
 put_zero(const fmt *f, int sign, u32 *w)
 {
 	if (f->p == 24) {
@@ -455,10 +550,8 @@ put_zero(const fmt *f, int sign, u32 *w)
 	}
 }
 
-#define SNAN(n)	((n).kind == K_NAN && !(n).e)
-
 /* the result of an operation with a NaN operand */
-static int
+LOCAL int
 nan_result(const fmt *f, num *a, num *b, u32 *w)
 {
 	if (a->kind != K_NAN && b->kind != K_NAN) return 0;
@@ -466,10 +559,10 @@ nan_result(const fmt *f, num *a, num *b, u32 *w)
 	put_nan(f, w);
 	return 1;
 }
+#endif
 
-/* ---- the arithmetic ---- */
-
-static void
+#ifdef FP_ADDC
+LOCAL void
 addsub(const fmt *f, u32 *wa, u32 *wb, int sub, u32 *w)
 {
 	num t;
@@ -535,8 +628,53 @@ addsub(const fmt *f, u32 *wa, u32 *wb, int sub, u32 *w)
 	}
 	pack(f, sign, e, r, w);
 }
+#endif
 
-static void
+#ifdef FP_ADD
+void
+fp_add64(u32 *r, u32 *a, u32 *b)
+{
+	static u32 t[2];
+
+	addsub(&F64, a, b, 0, t);
+	r[0] = t[0]; r[1] = t[1];
+}
+
+void
+fp_sub64(u32 *r, u32 *a, u32 *b)
+{
+	static u32 t[2];
+
+	addsub(&F64, a, b, 1, t);
+	r[0] = t[0]; r[1] = t[1];
+}
+#endif
+
+#ifdef FP_ADD32
+u32
+fp_add32(u32 a, u32 b)
+{
+	ta = a;
+	tb = b;
+	addsub(&F32, &ta, &tb, 0, &tr);
+	return tr;
+}
+
+u32
+fp_sub32(u32 a, u32 b)
+{
+	ta = a;
+	tb = b;
+	addsub(&F32, &ta, &tb, 1, &tr);
+	return tr;
+}
+
+u32 sf_adf4(u32 b, u32 a) { return fp_add32(a, b); }
+u32 sf_sbf4(u32 b, u32 a) { return fp_sub32(a, b); }
+#endif
+
+#ifdef FP_MULC
+LOCAL void
 mul(const fmt *f, u32 *wa, u32 *wb, u32 *w)
 {
 	static num a, b;
@@ -573,8 +711,34 @@ mul(const fmt *f, u32 *wa, u32 *wb, u32 *w)
 	if (!ZERO64(lo)) hi.lo |= 1;
 	pack(f, sign, e, hi, w);
 }
+#endif
 
-static void
+#ifdef FP_MUL
+void
+fp_mul64(u32 *r, u32 *a, u32 *b)
+{
+	static u32 t[2];
+
+	mul(&F64, a, b, t);
+	r[0] = t[0]; r[1] = t[1];
+}
+#endif
+
+#ifdef FP_MUL32
+u32
+fp_mul32(u32 a, u32 b)
+{
+	ta = a;
+	tb = b;
+	mul(&F32, &ta, &tb, &tr);
+	return tr;
+}
+
+u32 sf_mlf4(u32 b, u32 a) { return fp_mul32(a, b); }
+#endif
+
+#ifdef FP_DIVC
+LOCAL void
 divide(const fmt *f, u32 *wa, u32 *wb, u32 *w)
 {
 	static num a, b;
@@ -653,38 +817,20 @@ go:
 	if (!ZERO64(rem)) q.lo |= 1;
 	pack(f, sign, e, q, w);
 }
+#endif
 
-/* ---- the entry points ---- */
-
-static u32 ta, tb, tr;
-
-u32
-fp_add32(u32 a, u32 b)
+#ifdef FP_DIV
+void
+fp_div64(u32 *r, u32 *a, u32 *b)
 {
-	ta = a;
-	tb = b;
-	addsub(&F32, &ta, &tb, 0, &tr);
-	return tr;
-}
+	static u32 t[2];
 
-u32
-fp_sub32(u32 a, u32 b)
-{
-	ta = a;
-	tb = b;
-	addsub(&F32, &ta, &tb, 1, &tr);
-	return tr;
+	divide(&F64, a, b, t);
+	r[0] = t[0]; r[1] = t[1];
 }
+#endif
 
-u32
-fp_mul32(u32 a, u32 b)
-{
-	ta = a;
-	tb = b;
-	mul(&F32, &ta, &tb, &tr);
-	return tr;
-}
-
+#ifdef FP_DIV32
 u32
 fp_div32(u32 a, u32 b)
 {
@@ -694,46 +840,11 @@ fp_div32(u32 a, u32 b)
 	return tr;
 }
 
-void
-fp_add64(u32 *r, u32 *a, u32 *b)
-{
-	static u32 t[2];
+u32 sf_dvf4(u32 b, u32 a) { return fp_div32(a, b); }
+#endif
 
-	addsub(&F64, a, b, 0, t);
-	r[0] = t[0]; r[1] = t[1];
-}
-
-void
-fp_sub64(u32 *r, u32 *a, u32 *b)
-{
-	static u32 t[2];
-
-	addsub(&F64, a, b, 1, t);
-	r[0] = t[0]; r[1] = t[1];
-}
-
-void
-fp_mul64(u32 *r, u32 *a, u32 *b)
-{
-	static u32 t[2];
-
-	mul(&F64, a, b, t);
-	r[0] = t[0]; r[1] = t[1];
-}
-
-void
-fp_div64(u32 *r, u32 *a, u32 *b)
-{
-	static u32 t[2];
-
-	divide(&F64, a, b, t);
-	r[0] = t[0]; r[1] = t[1];
-}
-
-/* ---- conversions ---- */
-
-/* an unsigned 32 bit integer, with a sign, to the format */
-static void
+#ifdef FP_CVTC
+LOCAL void
 from_int(const fmt *f, int sign, u32 v, u32 *w)
 {
 	static u64 m;
@@ -750,40 +861,7 @@ from_int(const fmt *f, int sign, u32 v, u32 *w)
 	pack(f, sign, 63 - z - 32, m, w);
 }
 
-u32
-fp_i2f32(i32 v)
-{
-	static u32 r;
-
-	from_int(&F32, v < 0, v < 0 ? -(u32) v : (u32) v, &r);
-	return r;
-}
-
-u32
-fp_u2f32(u32 v)
-{
-	static u32 r;
-
-	from_int(&F32, 0, v, &r);
-	return r;
-}
-
-void
-fp_i2f64(u32 *r, i32 v)
-{
-	from_int(&F64, v < 0, v < 0 ? -(u32) v : (u32) v, r);
-}
-
-void
-fp_u2f64(u32 *r, u32 v)
-{
-	from_int(&F64, 0, v, r);
-}
-
-/* a float to an integer, rounded toward zero. The invalid operation (a NaN,
- * infinity or a value out of range) gives the nearest representable value,
- * the largest for a NaN. is_signed selects the range. */
-static u32
+LOCAL u32
 to_int(const fmt *f, u32 *w, int is_signed)
 {
 	static num n;
@@ -837,19 +915,19 @@ to_int(const fmt *f, u32 *w, int is_signed)
 	(void) sh;
 	return n.sign ? -v : v;
 }
+#endif
 
-i32
-fp_f2i32(u32 a)
+#ifdef FP_CVT
+void
+fp_i2f64(u32 *r, i32 v)
 {
-	ta = a;
-	return (i32) to_int(&F32, &ta, 1);
+	from_int(&F64, v < 0, v < 0 ? -(u32) v : (u32) v, r);
 }
 
-u32
-fp_f2u32(u32 a)
+void
+fp_u2f64(u32 *r, u32 v)
 {
-	ta = a;
-	return to_int(&F32, &ta, 0);
+	from_int(&F64, 0, v, r);
 }
 
 i32
@@ -864,7 +942,6 @@ fp_d2u32(u32 *a)
 	return to_int(&F64, a, 0);
 }
 
-/* single <-> double */
 void
 fp_f2d(u32 *r, u32 a)
 {
@@ -901,12 +978,49 @@ fp_d2f(u32 *a)
 	}
 	return r;
 }
+#endif
 
-/* ---- comparisons ---- */
+#ifdef FP_CVT32
+u32
+fp_i2f32(i32 v)
+{
+	static u32 r;
 
-/* -1, 0, 1, or 2 when unordered; signals the invalid operation for any NaN
- * when sig, otherwise only for a signaling NaN */
-static int
+	from_int(&F32, v < 0, v < 0 ? -(u32) v : (u32) v, &r);
+	return r;
+}
+
+u32
+fp_u2f32(u32 v)
+{
+	static u32 r;
+
+	from_int(&F32, 0, v, &r);
+	return r;
+}
+
+i32
+fp_f2i32(u32 a)
+{
+	ta = a;
+	return (i32) to_int(&F32, &ta, 1);
+}
+
+u32
+fp_f2u32(u32 a)
+{
+	ta = a;
+	return to_int(&F32, &ta, 0);
+}
+
+u32 sf_cif4(i32 v) { return fp_i2f32(v); }
+u32 sf_cuf4(u32 v) { return fp_u2f32(v); }
+i32 sf_cfi4(u32 f) { return fp_f2i32(f); }
+u32 sf_cfu4(u32 f) { return fp_f2u32(f); }
+#endif
+
+#ifdef FP_CMP
+LOCAL int
 compare(const fmt *f, u32 *wa, u32 *wb, int sig)
 {
 	static num a, b;
@@ -933,18 +1047,51 @@ compare(const fmt *f, u32 *wa, u32 *wb, int sig)
 	else c = cmp64(&a.m, &b.m);
 	return a.sign ? -c : c;
 }
+#endif
 
+#ifdef FP_REL
+int fp_eq64(u32 *a, u32 *b) { return compare(&F64, a, b, 0) == 0; }
+
+int fp_lt64(u32 *a, u32 *b) { return compare(&F64, a, b, 1) == -1; }
+
+int fp_le64(u32 *a, u32 *b) { int c = compare(&F64, a, b, 1); return c == -1 || c == 0; }
+
+int sf_ne8(u32 *a, u32 *b) { return !fp_eq64(a, b); }
+
+int
+sf_cmf8(u32 *a, u32 *b)
+{
+	if (fp_lt64(a, b))
+		return -1;
+	return fp_eq64(a, b) ? 0 : 1;
+}
+#endif
+
+#ifdef FP_REL32
 int fp_eq32(u32 a, u32 b) { ta = a; tb = b; return compare(&F32, &ta, &tb, 0) == 0; }
+
 int fp_lt32(u32 a, u32 b) { ta = a; tb = b; return compare(&F32, &ta, &tb, 1) == -1; }
+
 int fp_le32(u32 a, u32 b) { int c; ta = a; tb = b; c = compare(&F32, &ta, &tb, 1); return c == -1 || c == 0; }
-int fp_eq64(a, b) u32 *a, *b; { return compare(&F64, a, b, 0) == 0; }
-int fp_lt64(a, b) u32 *a, *b; { return compare(&F64, a, b, 1) == -1; }
-int fp_le64(a, b) u32 *a, *b; { int c = compare(&F64, a, b, 1); return c == -1 || c == 0; }
 
-/* ---- frexp and modf ---- */
+int sf_eq4(u32 b, u32 a) { return fp_eq32(a, b); }
+int sf_ne4(u32 b, u32 a) { return !fp_eq32(a, b); }
+int sf_lt4(u32 b, u32 a) { return fp_lt32(a, b); }
+int sf_le4(u32 b, u32 a) { return fp_le32(a, b); }
+int sf_gt4(u32 b, u32 a) { return fp_lt32(b, a); }
+int sf_ge4(u32 b, u32 a) { return fp_le32(b, a); }
 
-/* the significand in [0.5, 1) and the exponent: *e is set */
-static void
+int
+sf_cmf4(u32 b, u32 a)
+{
+	if (fp_lt32(a, b))
+		return -1;
+	return fp_eq32(a, b) ? 0 : 1;
+}
+#endif
+
+#ifdef FP_FIFC
+LOCAL void
 frexp_(const fmt *f, u32 *w, u32 *r, int *e)
 {
 	static num n;
@@ -960,22 +1107,7 @@ frexp_(const fmt *f, u32 *w, u32 *r, int *e)
 	}
 }
 
-void
-fp_frexp32(u32 a, u32 *r, int *e)
-{
-	ta = a;
-	frexp_(&F32, &ta, r, e);
-}
-
-void
-fp_frexp64(u32 *a, u32 *r, int *e)
-{
-	frexp_(&F64, a, r, e);
-}
-
-/* x * y split into the integer part *ip and the fraction *fp, both with the
- * sign of the product */
-static void
+LOCAL void
 fif_(const fmt *f, u32 *x, u32 *y, u32 *ip, u32 *fp)
 {
 	static num n;
@@ -1009,6 +1141,29 @@ fif_(const fmt *f, u32 *x, u32 *y, u32 *ip, u32 *fp)
 	if (!(fp[k - 1] << 1) && (k == 1 || !fp[0]))
 		fp[k - 1] = n.sign ? 0x80000000 : 0;
 }
+#endif
+
+#ifdef FP_FIF
+void
+fp_frexp64(u32 *a, u32 *r, int *e)
+{
+	frexp_(&F64, a, r, e);
+}
+
+void
+fp_fif64(u32 *x, u32 *y, u32 *ip, u32 *fp)
+{
+	fif_(&F64, x, y, ip, fp);
+}
+#endif
+
+#ifdef FP_FIF32
+void
+fp_frexp32(u32 a, u32 *r, int *e)
+{
+	ta = a;
+	frexp_(&F32, &ta, r, e);
+}
 
 void
 fp_fif32(u32 x, u32 y, u32 *ip, u32 *fp)
@@ -1017,9 +1172,4 @@ fp_fif32(u32 x, u32 y, u32 *ip, u32 *fp)
 	tb = y;
 	fif_(&F32, &ta, &tb, ip, fp);
 }
-
-void
-fp_fif64(u32 *x, u32 *y, u32 *ip, u32 *fp)
-{
-	fif_(&F64, x, y, ip, fp);
-}
+#endif

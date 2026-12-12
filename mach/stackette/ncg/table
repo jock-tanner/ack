@@ -491,7 +491,7 @@ with STACK
 
 pat cmf $1==4
 with STACK
-	gen calla {label, "_cmf4"}
+	gen calla {label, "_sf_cmf4"}
 	yields {onstack, 0}
 
 pat adf $1==8
@@ -522,6 +522,154 @@ with STACK
 pat cmf $1==8
 with STACK
 	gen calla {label, ".cmf8"}
+	yields {onstack, 0}
+
+/* the comparisons of floats that are only used to branch or to test: the
+   relation routines are false for an unordered pair (NaN), except ne, as in
+   IEEE 754, which a three-way result cannot be */
+
+pat cmf zlt $1==4
+with STACK
+	gen calla {label, "_sf_lt4"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zle $1==4
+with STACK
+	gen calla {label, "_sf_le4"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zeq $1==4
+with STACK
+	gen calla {label, "_sf_eq4"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zne $1==4
+with STACK
+	gen calla {label, "_sf_ne4"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zgt $1==4
+with STACK
+	gen calla {label, "_sf_gt4"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zge $1==4
+with STACK
+	gen calla {label, "_sf_ge4"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf tlt $1==4
+with STACK
+	gen calla {label, "_sf_lt4"}
+	yields {onstack, 0}
+
+pat cmf tle $1==4
+with STACK
+	gen calla {label, "_sf_le4"}
+	yields {onstack, 0}
+
+pat cmf teq $1==4
+with STACK
+	gen calla {label, "_sf_eq4"}
+	yields {onstack, 0}
+
+pat cmf tne $1==4
+with STACK
+	gen calla {label, "_sf_ne4"}
+	yields {onstack, 0}
+
+pat cmf tgt $1==4
+with STACK
+	gen calla {label, "_sf_gt4"}
+	yields {onstack, 0}
+
+pat cmf tge $1==4
+with STACK
+	gen calla {label, "_sf_ge4"}
+	yields {onstack, 0}
+
+pat cmf zlt $1==8
+with STACK
+	gen calla {label, ".ltf8"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zle $1==8
+with STACK
+	gen calla {label, ".lef8"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zeq $1==8
+with STACK
+	gen calla {label, ".eqf8"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zne $1==8
+with STACK
+	gen calla {label, ".nef8"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zgt $1==8
+with STACK
+	gen calla {label, ".gtf8"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf zge $1==8
+with STACK
+	gen calla {label, ".gef8"}
+	    cmppop {constp8, 0}
+	    skipeq .
+	    bra {label, $2}
+
+pat cmf tlt $1==8
+with STACK
+	gen calla {label, ".ltf8"}
+	yields {onstack, 0}
+
+pat cmf tle $1==8
+with STACK
+	gen calla {label, ".lef8"}
+	yields {onstack, 0}
+
+pat cmf teq $1==8
+with STACK
+	gen calla {label, ".eqf8"}
+	yields {onstack, 0}
+
+pat cmf tne $1==8
+with STACK
+	gen calla {label, ".nef8"}
+	yields {onstack, 0}
+
+pat cmf tgt $1==8
+with STACK
+	gen calla {label, ".gtf8"}
+	yields {onstack, 0}
+
+pat cmf tge $1==8
+with STACK
+	gen calla {label, ".gef8"}
 	yields {onstack, 0}
 
 pat zrf $1==4			leaving zer 4

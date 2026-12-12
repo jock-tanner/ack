@@ -61,10 +61,10 @@ the ones that it uses). A null pointer constant is a pointer to any space.
 `scanf`-family conversions store through a data pointer unless the `S`
 modifier is given (`%Sd`, `%Slf`, `%Ss`, `%S[`, `%Sc`, `%Sn`), then through a
 pointer to the stack space; `sscanf_sd`/`vsscanf_sd` read a string in the stack
-space (copied to the heap). A process with a stack space is linked with
-`libfps.a` (the floating point on static data temporaries, operands passed by
-`__stack` pointers) instead of `libfp.a`, and with `frexp.e`/`modf.e` that load
-their parameters with `lol`.
+space (copied to the heap). The floating point is one library for both kinds of process (`libfp`, see
+`libfp/FP.md`): its operands are values on the parameter stack, so it does not
+matter in which space they came from. A process with a stack space is linked
+with `frexp.e`/`modf.e` that load their parameters with `lol`.
 
 `execve`, `execv` and `execvp` have twins for a path and argument vectors
 (`execve_ssd`: stack path, stack `argv` with its strings, data `envp`) that

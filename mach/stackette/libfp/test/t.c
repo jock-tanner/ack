@@ -1,11 +1,11 @@
-/* Compare ieee.c with the host's floating point: values, flags, the four
+/* Compare ieee.h with the host's floating point: values, flags, the four
  * rounding modes. gcc -O1 -DHOST -I.. t.c -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <fenv.h>
 #include <math.h>
-#include "../ieee.c"
+#include "../ieee.h"
 
 static uint32_t rnd32(void)
 {
