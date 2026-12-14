@@ -112,7 +112,18 @@ for it like it does for the pool (`mp_pool`), the kernel (`p_sbase`,
 `p_slen`, set by `sys_stkset`) maps it at the top of the parameter stack
 space of the process (the pages 16-n..15, the rest of the space refuses every
 access, so an overflow faults), `fork` copies it, `exec` builds the argument
-block in it, `exit` frees it. The programs without the flag keep the stack in
+block in it, `exit` frees it.
+
+The static `__stack` objects are in two sections, `.stk` (initialised) and
+`.stkbss` (not), numbers 5 and 6 of the object file (the overlay and data page
+sections start at 7). cemcom marks the label with the message `ms_stk`, ncg
+chooses the section, and cemcom reaches such an object with `lae` and `lsi`/
+`ssi`, never with `loe`/`ste`. The linker places `.stk` at the address
+0x10000 - the stack space size (`-b5`), `.stkbss` follows it. The header of
+the executable keeps the size of the initialised image in `a_stkinit`
+(`a_version`); the image follows the data image in the file, and `exec` reads
+it to the bottom of the new stack space. At least 0x400 bytes of the stack space
+must stay free for the stack. The programs without the flag keep the stack in
 the data space, as before.
 
 What else knows the space of a pointer:
