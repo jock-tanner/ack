@@ -959,6 +959,16 @@ static void ptr_add(arith size)
     - into a local static variable
     - absolute addressing
 */
+/*	A static object in the stack space (.stk, .stkbss): it is accessed through
+    its address with lsi/ssi, not with loe/ste.
+*/
+static int stk_object(struct type* tp)
+{
+	while (tp->tp_fund == ARRAY && tp->tp_up)
+		tp = tp->tp_up;
+	return STK(tp);
+}
+
 void store_val(struct value* vl, struct type* tp)
 {
 	int inword = 0;
@@ -987,7 +997,12 @@ void store_val(struct value* vl, struct type* tp)
 		/* if (df->df_level == L_GLOBAL) { // } ??? re-examine */
 		if (df->df_sc == GLOBAL || df->df_sc == EXTERN || df->df_sc == STATIC)
 		{
-			if (inword)
+			if (stk_object(df->df_type) || STK(tp))
+			{
+				C_lae_dnam(id->id_text, val);
+				store_block(tp->tp_size, tp->tp_align, 1);
+			}
+			else if (inword)
 				C_ste_dnam(id->id_text, val);
 			else if (indword)
 				C_sde_dnam(id->id_text, val);
@@ -1014,7 +1029,12 @@ void store_val(struct value* vl, struct type* tp)
 		label dlb = vl->vl_data.vl_lbl;
 
 		assert(vl->vl_class == Label);
-		if (inword)
+		if (stk_object(tp))
+		{
+			C_lae_dlb(dlb, val);
+			store_block(tp->tp_size, tp->tp_align, 1);
+		}
+		else if (inword)
 			C_ste_dlb(dlb, val);
 		else if (indword)
 			C_sde_dlb(dlb, val);
@@ -1073,7 +1093,12 @@ void load_val(struct expr* expr, int rlval)
 	{
 		if (rvalue)
 		{
-			if (inword)
+			if (stk_object(tp))
+			{
+				C_lae_dlb(expr->VL_LBL, val);
+				load_block(tp->tp_size, tp->tp_align, 1);
+			}
+			else if (inword)
 				C_loe_dlb(expr->VL_LBL, val);
 			else if (indword)
 				C_lde_dlb(expr->VL_LBL, val);
@@ -1111,7 +1136,12 @@ void load_val(struct expr* expr, int rlval)
 			{
 				if (rvalue)
 				{
-					if (inword)
+					if (stk_object(df->df_type) || STK(tp))
+					{
+						C_lae_dnam(id->id_text, val);
+						load_block(tp->tp_size, tp->tp_align, 1);
+					}
+					else if (inword)
 						C_loe_dnam(id->id_text, val);
 					else if (indword)
 						C_lde_dnam(id->id_text, val);

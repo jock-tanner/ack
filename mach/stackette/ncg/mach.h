@@ -7,6 +7,7 @@
 #define newplb(x)       fprintf(codefile,".align 2\n%s:\n", x)
 #define dlbdlb(x,y)     fprintf(codefile,"%s = %s\n",x,y)
 #define newlbss(l,x)    fprintf(codefile,".comm %s,%u\n",l,x);
+#define newlbssstk(l,x) fprintf(codefile,".align 2\n%s:\n.space %u\n",l,x);
 
 #define cst_fmt         "%d"
 #define off_fmt         "%d"
@@ -22,6 +23,8 @@
 
 #define fmt_id(sf, st)	sprintf(st,"_%s",sf)
 
-#define modhead	".sect .text; .sect .rom; .sect .data; .sect .bss\n"
+/* .end (4) is declared by libend, .stk (5) and .stkbss (6) hold the static
+   objects of the stack space (ADDRSPACE.md), the overlays come after them */
+#define modhead	".sect .text; .sect .rom; .sect .data; .sect .bss; .sect .end; .sect .stk; .sect .stkbss\n"
 
 #define BSS_INIT        0

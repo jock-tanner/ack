@@ -22,6 +22,7 @@
 #define ms_stb	12	/* symbol table entry (for debugger)		     */
 #define ms_std	13	/* symbol table entry (for debugger) referring to dot */
 #define ms_tes  14      /* Size of the top element at a certain label	     */
+#define ms_stk  15      /* The next data label is an object in the stack space (.stk) */
 
 /*
  * for details about ms_reg, see em_reg.h

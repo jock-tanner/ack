@@ -97,4 +97,4 @@ void mes(word type)
 	}
 }
 
-char* segname[] = { ".sect .text", ".sect .data", ".sect .rom", ".sect .bss" };
+char* segname[] = { ".sect .text", ".sect .data", ".sect .rom", ".sect .bss", ".sect .stk", ".sect .stkbss" };

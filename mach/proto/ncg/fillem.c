@@ -59,6 +59,8 @@ Read the documentation.
 #define SEGCON          1
 #define SEGROM          2
 #define SEGBSS          3
+#define SEGSTK          4       /* initialised static object of the stack space */
+#define SEGSBS          5       /* the same, without contents */
 
 #define get8()  getc(emfile)
 
@@ -75,6 +77,9 @@ static int strsiz;
 static int holno=0;
 static int procno=0;
 static int curseg= -1;
+#ifdef newlbssstk
+static int stkpend,stkcur;      /* mes ms_stk: the next data label is in the stack space */
+#endif
 static int part_size=0;
 static word part_word=0;
 #ifdef REGVARS
@@ -280,6 +285,10 @@ dopseudo(void) {
 	case sp_dlb2:
 	case sp_dnam:
 		strarg(savetab1);
+#ifdef newlbssstk
+		stkcur = stkpend;
+		stkpend = 0;
+#endif
 		savelab();
 		return;
 	case sp_fpseu:
@@ -402,6 +411,11 @@ dopseudo(void) {
 				}
 				tryreg(linkreg(r_off,r_size,r_type,r_score),r_type);
 			}
+#endif
+#ifdef newlbssstk
+		} else if (argval == ms_stk) {
+			getarg(ptyp(sp_cend));
+			stkpend = 1;
 #endif
 		} else
 			mes((word)argval);
@@ -635,6 +649,14 @@ static void bss(full n, int t, int b) {
 	    || (t==sp_cstx && argval==BSS_INIT)
 #endif /* BSS_INIT */
 		) {
+#ifdef newlbssstk
+		if (stkcur) {
+			switchseg(SEGSBS);
+			newlbssstk(labstr,n);
+			labstr[0]=0;
+			return;
+		}
+#endif
 		switchseg(SEGBSS);
 		newlbss(labstr,n);
 		labstr[0]=0;
@@ -699,6 +721,14 @@ void swtxt(void) {
 
 static void switchseg(int s) {
 
+#ifdef newlbssstk
+	if (stkcur) {
+		if (s == SEGCON || s == SEGROM)
+			s = SEGSTK;
+		else if (s == SEGBSS)
+			s = SEGSBS;
+	}
+#endif
 	if (s == curseg)
 		return;
 	part_flush();

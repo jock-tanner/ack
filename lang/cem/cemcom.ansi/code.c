@@ -12,6 +12,7 @@
 #include "parameters.h"
 #ifndef LINT
 #include <em.h>
+#include <em_mes.h>
 #else
 #include "l_em.h"
 #include "l_lint.h"
@@ -461,6 +462,21 @@ void do_return_expr(struct expr* expr)
 	return_expr_occurred = 1;
 }
 
+
+/*	A static object in the stack space (ADDRSPACE.md): the code generator
+	puts it in .stk (initialised) or .stkbss, not in the data space.
+ */
+static void stk_object(struct type* tp)
+{
+	while (tp->tp_fund == ARRAY && tp->tp_up)
+		tp = tp->tp_up;
+	if (tp->tp_typequal & TQ_STACK)
+	{
+		C_mes_begin(ms_stk);
+		C_mes_end();
+	}
+}
+
 void code_declaration(
     struct idf* idf, /* idf to be declared	*/
     struct expr* expr, /* initialisation; NULL if absent	*/
@@ -516,6 +532,7 @@ void code_declaration(
 			code_scope(idf->id_text, def);
 #endif /* PREPEND_SCOPES */
 			def->df_alloc = ALLOC_DONE;
+			stk_object(def->df_type);
 			C_df_dnam(idf->id_text);
 		}
 	}
@@ -539,6 +556,7 @@ void code_declaration(
 					stb_string(def, sc, idf->id_text);
 				}
 #endif /* DBSYMTAB */
+				stk_object(def->df_type);
 				C_df_dlb((label)def->df_address);
 				if (expr)
 				{ /* there is an initialisation */
@@ -685,6 +703,7 @@ void bss(struct idf* idf)
 		if (df->df_sc != STATIC && df->df_type->tp_fund == ARRAY && df->df_type->tp_up
 		    && df->df_type->tp_up->tp_size >= 0)
 		{
+			stk_object(df->df_type);
 			C_df_dnam(idf->id_text);
 			C_bss_cst(ATW(df->df_type->tp_up->tp_size), (arith)0, 1);
 		}
@@ -693,6 +712,7 @@ void bss(struct idf* idf)
 	}
 	else
 	{
+		stk_object(df->df_type);
 		C_df_dnam(idf->id_text);
 		C_bss_cst(ATW(df->df_type->tp_size), (arith)0, 1);
 	}
