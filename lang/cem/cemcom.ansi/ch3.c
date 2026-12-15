@@ -346,6 +346,15 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 			expr_error(exp, "pointer to the %s space used as pointer to the %s space",
 			    (oldtp->tp_up->tp_typequal & TQ_STACK) ? "stack" : "data",
 			    (tp->tp_up->tp_typequal & TQ_STACK) ? "stack" : "data");
+		/* an explicit cast does not change the object: the pointer stays what it
+		 * points into, so the cast is most likely a mistake */
+		if (oper == CAST && tp->tp_up && oldtp->tp_up
+		    && !(is_cp_cst(exp) && exp->VL_VALUE == 0)
+		    && ((tp->tp_up->tp_typequal ^ oldtp->tp_up->tp_typequal) & TQ_STACK)
+		    && !(oldtp->tp_up->tp_fund == FUNCTION || tp->tp_up->tp_fund == FUNCTION))
+			expr_strict(exp, "cast from a pointer to the %s space to a pointer to the %s space",
+			    (oldtp->tp_up->tp_typequal & TQ_STACK) ? "stack" : "data",
+			    (tp->tp_up->tp_typequal & TQ_STACK) ? "stack" : "data");
 		switch (oper)
 		{
 			case EQUAL:
