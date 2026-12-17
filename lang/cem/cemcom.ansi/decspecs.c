@@ -32,6 +32,16 @@ void do_decspecs(struct decspecs* ds)
 
 	assert(level != L_FORMAL1);
 
+	/* There is no inlining yet: an inline function with external
+	   linkage would be defined in every file that includes its
+	   header, so it is made static unless extern was given.
+	*/
+	if (ds->ds_inline && level == L_GLOBAL && !ds->ds_sc_given)
+	{
+		ds->ds_sc_given = 1;
+		ds->ds_sc = STATIC;
+	}
+
 	if (level == L_GLOBAL && (ds->ds_sc == AUTO || ds->ds_sc == REGISTER))
 	{
 		error("no global %s variable allowed", symbol2str(ds->ds_sc));

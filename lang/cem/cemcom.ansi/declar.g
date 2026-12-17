@@ -112,6 +112,10 @@ single_decl_specifier /* non_empty */ (struct decspecs *ds;)
 		ds->ds_sc = DOT;
 	}
 |
+	INLINE
+	{	ds->ds_inline = 1;
+	}
+|
 	VOLATILE
 	{	if (ds->ds_typequal & TQ_VOLATILE)
 			error("repeated type qualifier");

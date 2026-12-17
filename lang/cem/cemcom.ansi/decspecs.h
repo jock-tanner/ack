@@ -19,6 +19,7 @@ struct decspecs
 	int ds_size; /* LONG, SHORT or 0 */
 	int ds_unsigned; /* SIGNED, UNSIGNED or 0 */
 	int ds_typequal; /* type qualifiers - see type.str */
+	int ds_inline; /* 1 if inline was given */
 };
 
 extern struct type* qualifier_type(struct type* tp, int typequal);
