@@ -16,6 +16,7 @@
 #include "level.h"
 #include "def.h"
 #include "error.h"
+#include "options.h"
 
 extern char options[];
 extern int level;
@@ -145,6 +146,8 @@ void do_decspecs(struct decspecs* ds)
 		}
 		ds->ds_notypegiven = 0;
 	}
+	if (ds->ds_notypegiven && !options['i'])
+		error("type specifier missing (implicit int)");
 	ds->ds_type = qualifier_type(tp, ds->ds_typequal);
 }
 

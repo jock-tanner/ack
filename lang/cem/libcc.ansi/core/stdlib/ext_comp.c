@@ -20,9 +20,9 @@
 #if ACKCONF_WANT_FLOAT
 
 static int b64_add(struct mantissa* e1, struct mantissa* e2);
-static b64_sft(struct mantissa* e1, int n);
+static void b64_sft(struct mantissa* e1, int n);
 
-static mul_ext(struct EXTEND* e1, struct EXTEND* e2, struct EXTEND* e3)
+static void mul_ext(struct EXTEND* e1, struct EXTEND* e2, struct EXTEND* e3)
 {
 	/*	Multiply the extended numbers e1 and e2, and put the
 		result in e3.
@@ -106,7 +106,7 @@ static mul_ext(struct EXTEND* e1, struct EXTEND* e2, struct EXTEND* e3)
 	}
 }
 
-static add_ext(struct EXTEND* e1, struct EXTEND* e2, struct EXTEND* e3)
+static void add_ext(struct EXTEND* e1, struct EXTEND* e2, struct EXTEND* e3)
 {
 	/*	Add two extended numbers e1 and e2, and put the result
 		in e3
@@ -212,7 +212,7 @@ cmp_ext(struct EXTEND* e1, struct EXTEND* e2)
 	return 1;
 }
 
-static b64_sft(struct mantissa* e1, int n)
+static void b64_sft(struct mantissa* e1, int n)
 {
 	if (n > 0)
 	{
@@ -474,7 +474,7 @@ static struct EXTEND r_big_ten_powers[] = { /* representation of 10 ** -(28*i) *
 #define BTP (int)(sizeof(big_ten_powers) / sizeof(big_ten_powers[0]))
 #define MAX_EXP (TP * BTP - 1)
 
-static add_exponent(struct EXTEND* e, int exp)
+static void add_exponent(struct EXTEND* e, int exp)
 {
 	int neg = exp < 0;
 	int divsz, modsz;
@@ -598,7 +598,7 @@ void _str_ext_cvt(const char* s, char** ss, struct EXTEND* e)
 
 #include <math.h>
 
-static ten_mult(struct EXTEND* e)
+static void ten_mult(struct EXTEND* e)
 {
 	struct EXTEND e1 = *e;
 

@@ -148,8 +148,13 @@ void idf2expr(struct expr* expr)
 		if (AHEAD == '(')
 		{
 			/* function call, declare name implicitly (3.3.2.2) */
-			if (!options['o'])
-				warning("implicit declaration of function %s", idf->id_text);
+			if (options['i'])
+			{
+				if (!options['o'])
+					warning("implicit declaration of function %s", idf->id_text);
+			}
+			else
+				error("implicit declaration of function %s", idf->id_text);
 			add_def(idf, EXTERN, funint_type, level);
 		}
 		else

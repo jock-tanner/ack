@@ -3,7 +3,7 @@
 
 #if ACKCONF_WANT_FLOAT
 
-__IsNan(double d)
+int __IsNan(double d)
 {
 #if defined(__vax) || defined(__pdp)
 #else
