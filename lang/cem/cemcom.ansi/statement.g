@@ -21,6 +21,7 @@
 #include	"type.h"
 #include	"label.h"
 #include	"expr.h"
+#include	"inline.h"
 #include	"code.h"
 #include	"stack.h"
 #include	"def.h"
@@ -41,6 +42,7 @@ extern char options[];
 /* 3.6 */
 statement
 	{
+		inl_stmt();
 #ifdef	LINT
 		lint_statement();
 #endif	/* LINT */
@@ -103,6 +105,7 @@ expression_statement
 #ifdef	DEBUG
 			print_expr("expression_statement", expr);
 #endif	/* DEBUG */
+			inl_exprstmt(expr);
 			code_expr(expr, RVAL, FALSE, NO_LABEL, NO_LABEL);
 			free_expression(expr);
 		}

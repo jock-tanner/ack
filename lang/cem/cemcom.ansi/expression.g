@@ -10,6 +10,7 @@
 #include	<stdlib.h>
 #include	"parameters.h"
 #include	<flt_arith.h>
+#include	"inline.h"
 #include	"arith.h"
 #include	"LLlex.h"
 #include	"type.h"
@@ -93,7 +94,7 @@ postfix_expression(struct expr **expp;)
 			{ ch3bin(expp, '[', e1); e1 = 0; }
 	|
 		'(' parameter_list(&e1)? ')'
-			{ ch3bin(expp, '(', e1); call_proto(expp); e1 = 0; }
+			{ ch3bin(expp, '(', e1); call_proto(expp); inl_expand(expp); e1 = 0; }
 	|
 		[ '.' | ARROW ]			{ oper = DOT; }
 		identifier(&idf)		{ ch3sel(expp, oper, idf); }

@@ -47,6 +47,7 @@
 #include "align.h"
 #include "util.h"
 #include "error.h"
+#include "inline.h"
 
 #ifdef LINT
 #include "l_lint.h"
@@ -452,6 +453,7 @@ void do_return_expr(struct expr* expr)
 	    a return statement with an expression.
 	*/
 	ch3cast(&expr, RETURN, func_type);
+	inl_return(expr);
 	code_expr(expr, RVAL, true, NO_LABEL, NO_LABEL);
 	if (struct_return != 0)
 	{

@@ -57,6 +57,7 @@
 #include	"decspecs.h"
 #include	"code.h"
 #include	"expr.h"
+#include	"inline.h"
 #include	"def.h"
 #include    "idf.h"
 #include    "declarator.h"
@@ -202,6 +203,7 @@ function(struct decspecs *ds; struct declarator *dc;)
 		begin_proc(ds, idf);	/* sets global function info */
 		stack_level();		/* L_FORMAL2 declarations */
 		declare_protos(dc);
+		inl_begin(ds, dc);
 	}
 	declaration*
 	{
@@ -213,6 +215,7 @@ function(struct decspecs *ds; struct declarator *dc;)
 	}
 	compound_statement
 	{
+		inl_end(idf);
 		end_proc(fbytes);
 #ifdef	LINT
 		lint_implicit_return();

@@ -11,6 +11,7 @@
 #include	<stdbool.h>
 #include	<alloc.h>
 #include	<flt_arith.h>
+#include	"inline.h"
 #include    "idf.h"
 #include	"arith.h"
 #include	"LLlex.h"
@@ -42,7 +43,7 @@ extern char	options[];
 declaration
 	{struct decspecs Ds;}
 :
-	{Ds = null_decspecs;}
+	{Ds = null_decspecs; inl_decl();}
 	decl_specifiers(&Ds)
 	init_declarator_list(&Ds)?
 	';'

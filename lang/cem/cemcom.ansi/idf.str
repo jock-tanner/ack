@@ -11,6 +11,8 @@
 #include "parameters.h"
 #include "arith.h"
 
+struct inl_body;
+
 struct id_u
 {
 	int idd_reserved; /* non-zero for reserved words		*/
@@ -21,6 +23,7 @@ struct id_u
 	struct sdef* idd_sdef; /* selector tags			*/
 	struct tag* idd_tag; /* struct, union, and enum tags		*/
 	int idd_special; /* special action needed at occurrence	*/
+	struct inl_body* idd_inline; /* body of an inline function	*/
 };
 
 #define IDF_TYPE    struct id_u
@@ -34,6 +37,7 @@ struct id_u
 #define id_sdef     id_user.idd_sdef
 #define id_tag      id_user.idd_tag
 #define id_special  id_user.idd_special
+#define id_inline   id_user.idd_inline
 
 #include <idf_pkg.spec>
 

@@ -20,6 +20,7 @@
 #define Const 1
 #define Name  2
 #define Label 3
+#define Param 4 /* a parameter in a saved inline body (inline.c) */
 
 struct value
 {
