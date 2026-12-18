@@ -15,5 +15,8 @@ void inl_return(struct expr* expr);
 void inl_exprstmt(struct expr* expr);
 void inl_end(struct idf* idf);
 void inl_expand(struct expr** expp);
+void inl_defer_begin(struct decspecs* ds, struct idf* idf);
+void inl_defer_end(void);
+void inl_defer_flush(void);
 
 #endif

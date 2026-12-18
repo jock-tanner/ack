@@ -172,6 +172,7 @@ void end_code(void)
 		/* floating point used	*/
 		C_ms_flt();
 	}
+	inl_defer_flush();
 	C_ms_src((int)(LineNumber - 2), source);
 	C_close();
 }

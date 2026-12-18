@@ -179,6 +179,8 @@ void idf2expr(struct expr* expr)
 		}
 	}
 #endif /* LINT */
+	if (!InSizeof && def->df_type->tp_fund == FUNCTION)
+		idf->id_refs++;
 	expr->ex_type = def->df_type;
 	if (expr->ex_type == error_type)
 	{

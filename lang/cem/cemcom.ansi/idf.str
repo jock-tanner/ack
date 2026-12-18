@@ -24,6 +24,7 @@ struct id_u
 	struct tag* idd_tag; /* struct, union, and enum tags		*/
 	int idd_special; /* special action needed at occurrence	*/
 	struct inl_body* idd_inline; /* body of an inline function	*/
+	int idd_refs; /* references that are not expanded inline */
 };
 
 #define IDF_TYPE    struct id_u
@@ -38,6 +39,7 @@ struct id_u
 #define id_tag      id_user.idd_tag
 #define id_special  id_user.idd_special
 #define id_inline   id_user.idd_inline
+#define id_refs     id_user.idd_refs
 
 #include <idf_pkg.spec>
 

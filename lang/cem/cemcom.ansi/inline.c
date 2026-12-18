@@ -37,6 +37,8 @@
 #include "ch3.h"
 #include "ch3bin.h"
 #include "inline.h"
+#include <stdio.h>
+#include <em.h>
 
 extern char options[];
 extern struct type* func_type;
@@ -75,6 +77,7 @@ static struct expr* saved;
 static int saved_kind;
 static struct inl_body work;
 static int fail;
+static int cur_label; /* the saved body uses a string literal label */
 
 static int is_assign(int op)
 {
@@ -110,6 +113,7 @@ void inl_begin(struct decspecs* ds, struct declarator* dc)
 	cand = 0;
 	saved = 0;
 	nstmt = 0;
+	cur_label = 0;
 	fail = 0;
 	if (!ds->ds_inline || options['N'] || dc->dc_formal != NO_PARAMS)
 		return;
@@ -218,6 +222,8 @@ static struct expr* save_copy(struct expr* e, int cond)
 					}
 				}
 			}
+			else if (e->VL_CLASS == Label)
+				cur_label = 1;
 			break;
 		case String:
 			n->SG_VALUE = malloc(e->SG_LEN ? e->SG_LEN : 1);
@@ -371,6 +377,8 @@ static struct expr* dup(struct expr* e, struct expr** args)
 		return dup(args[e->VL_VALUE], 0);
 	n = new_expr();
 	*n = *e;
+	if (e->ex_class == Value && e->VL_CLASS == Name)
+		e->VL_IDF->id_refs++;
 	if (e->ex_class == String)
 	{
 		n->SG_VALUE = malloc(e->SG_LEN ? e->SG_LEN : 1);
@@ -466,5 +474,77 @@ void inl_expand(struct expr** expp)
 	else if (b->kind == KIND_VOID)
 		ch3cast(&res, CAST, void_type);
 	free_expression(e);
+	idf->id_refs--;
 	*expp = res;
+}
+
+/* ---- deferred emission of static inline functions ----
+ *
+ * The EM text of a static inline function is collected in an em_code part
+ * that is inserted into the output at the end of the translation unit, but
+ * only if something still refers to the function (calls that were expanded
+ * inline do not count).  A function whose body contains string literal
+ * labels is always kept, because expanded copies refer to those labels.
+ */
+
+struct deferred
+{
+	struct deferred* next;
+	struct idf* idf;
+	int id;
+	int keep;
+};
+
+static struct deferred* dlist;
+static struct deferred* dcur;
+
+void inl_defer_begin(struct decspecs* ds, struct idf* idf)
+{
+	struct deferred* d;
+
+	dcur = 0;
+	if (options['N'] || options['g'] || !ds->ds_inline || idf->id_def->df_sc != STATIC)
+		return;
+	d = (struct deferred*)malloc(sizeof(struct deferred));
+	if (!d)
+		return;
+	d->idf = idf;
+	d->id = C_getid();
+	d->keep = 0;
+	C_beginpart(d->id);
+	dcur = d;
+}
+
+void inl_defer_end(void)
+{
+	struct deferred* d = dcur;
+
+	if (!d)
+		return;
+	dcur = 0;
+	C_endpart(d->id);
+	d->keep = cur_label;
+	d->next = dlist;
+	dlist = d;
+}
+
+void inl_defer_flush(void)
+{
+	struct deferred *d, *next, *rev = 0;
+
+	/* emit in definition order */
+	for (d = dlist; d; d = next)
+	{
+		next = d->next;
+		d->next = rev;
+		rev = d;
+	}
+	dlist = 0;
+	for (d = rev; d; d = next)
+	{
+		next = d->next;
+		if (d->keep || d->idf->id_refs > 0)
+			C_insertpart(d->id);
+		free(d);
+	}
 }

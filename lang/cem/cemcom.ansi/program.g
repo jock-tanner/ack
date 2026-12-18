@@ -200,6 +200,7 @@ function(struct decspecs *ds; struct declarator *dc;)
 		idf_initialized(idf);
 		stack_level();		/* L_FORMAL1 declarations */
 		declare_params(dc);
+		inl_defer_begin(ds, idf);
 		begin_proc(ds, idf);	/* sets global function info */
 		stack_level();		/* L_FORMAL2 declarations */
 		declare_protos(dc);
@@ -217,6 +218,7 @@ function(struct decspecs *ds; struct declarator *dc;)
 	{
 		inl_end(idf);
 		end_proc(fbytes);
+		inl_defer_end();
 #ifdef	LINT
 		lint_implicit_return();
 #endif	/* LINT */
