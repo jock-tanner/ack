@@ -41,11 +41,15 @@
 #include <em.h>
 
 extern char options[];
+extern arith NewLocal(arith sz, int al, int regtype, int sc);
+extern void FreeLocal(arith off);
 extern struct type* func_type;
 
 #define MAXP 8
 #define MAXNAMES 16
 #define MAXCOST 3 /* nodes of an argument that is used more than once */
+
+#define MAXTMPS 64
 
 #define KIND_RET  1
 #define KIND_VOID 2
@@ -77,6 +81,8 @@ static struct expr* saved;
 static int saved_kind;
 static struct inl_body work;
 static int fail;
+static arith tmps[MAXTMPS]; /* temporaries of the current statement */
+static int ntmps;
 static int cur_label; /* the saved body uses a string literal label */
 
 static int is_assign(int op)
@@ -114,6 +120,7 @@ void inl_begin(struct decspecs* ds, struct declarator* dc)
 	saved = 0;
 	nstmt = 0;
 	cur_label = 0;
+	ntmps = 0;
 	fail = 0;
 	if (!ds->ds_inline || options['N'] || dc->dc_formal != NO_PARAMS)
 		return;
@@ -150,6 +157,9 @@ void inl_begin(struct decspecs* ds, struct declarator* dc)
 
 void inl_stmt(void)
 {
+	/* the temporaries of earlier statements are dead */
+	while (ntmps > 0)
+		FreeLocal(tmps[--ntmps]);
 	if (cand)
 		nstmt++;
 }
@@ -393,12 +403,32 @@ static struct expr* dup(struct expr* e, struct expr** args)
 	return n;
 }
 
+static struct expr* mkname(struct idf* idf, struct type* tp, struct expr* like)
+{
+	struct expr* n = new_expr();
+
+	memset(n, 0, sizeof(*n));
+	n->ex_file = like->ex_file;
+	n->ex_line = like->ex_line;
+	n->ex_type = tp;
+	n->ex_lvalue = 1;
+	n->ex_class = Value;
+	n->VL_CLASS = Name;
+	n->VL_IDF = idf;
+	n->VL_VALUE = 0;
+	return n;
+}
+
 void inl_expand(struct expr** expp)
 {
 	struct expr* e = *expp;
 	struct expr* left;
 	struct expr* r;
 	struct expr* args[MAXP];
+	struct expr* subst[MAXP];
+	int need[MAXP];
+	struct expr* pre = NILEXPR;
+	int ntmp = 0;
 	struct inl_body* b;
 	struct idf* idf;
 	struct def* def;
@@ -455,15 +485,65 @@ void inl_expand(struct expr** expp)
 	}
 	for (i = 0; i < n; i++)
 	{
-		if (impure(args[i]))
-			return;
-		if (!b->pure && !independent(args[i]))
-			return;
-		if (b->puse[i] > 1 && cost(args[i]) > MAXCOST)
-			return;
+		struct expr* a = args[i];
+
+		need[i] = impure(a) || (!b->pure && !independent(a))
+		    || (b->puse[i] > 1 && cost(a) > MAXCOST);
+		if (need[i])
+		{
+			struct type* tp = a->ex_type;
+
+			/* the argument goes into a temporary */
+			if (level < L_LOCAL || ntmps + ntmp >= MAXTMPS || (a->ex_flags & EX_ERROR)
+			    || tp->tp_typequal || tp->tp_size <= 0 || tp->tp_fund == FIELD
+			    || tp->tp_fund == STRUCT || tp->tp_fund == UNION || tp->tp_fund == ARRAY
+			    || tp->tp_fund == FUNCTION || tp->tp_fund == VOID)
+				return;
+			ntmp++;
+		}
 	}
-	res = dup(b->body, args);
-	if (b->kind == KIND_RET && res->ex_lvalue)
+	/* a real call evaluates its arguments last to first; do the same */
+	for (i = n - 1; i >= 0; i--)
+	{
+		struct expr* a = args[i];
+
+		if (!need[i])
+		{
+			subst[i] = a;
+			continue;
+		}
+		{
+			struct type* tp = a->ex_type;
+			struct idf* tidf = gen_idf();
+			struct def* tdef = new_def();
+			struct expr* lhs;
+
+			memset(tdef, 0, sizeof(*tdef));
+			tdef->df_level = level;
+			tdef->df_type = tp;
+			tdef->df_sc = AUTO;
+			tdef->df_used = 1;
+			tdef->df_address = NewLocal(tp->tp_size, tp->tp_align, -1, 0);
+			tidf->id_def = tdef;
+			tmps[ntmps++] = tdef->df_address;
+			subst[i] = mkname(tidf, tp, a);
+			lhs = mkname(tidf, tp, a);
+			ch3asgn(&lhs, '=', dup(a, 0));
+			if (pre == NILEXPR)
+				pre = lhs;
+			else
+				ch3bin(&pre, ',', lhs);
+		}
+	}
+	res = dup(b->body, subst);
+	if (b->kind == KIND_VOID)
+		ch3cast(&res, CAST, void_type);
+	if (pre != NILEXPR)
+	{
+		ch3bin(&pre, ',', res);
+		res = pre;
+	}
+	else if (b->kind == KIND_RET && res->ex_lvalue)
 	{
 		/* the value of the call is not an lvalue */
 		struct expr* zero = intexpr((arith)0, INT);
@@ -471,8 +551,6 @@ void inl_expand(struct expr** expp)
 		ch3bin(&zero, ',', res);
 		res = zero;
 	}
-	else if (b->kind == KIND_VOID)
-		ch3cast(&res, CAST, void_type);
 	free_expression(e);
 	idf->id_refs--;
 	*expp = res;
