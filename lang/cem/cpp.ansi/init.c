@@ -91,6 +91,9 @@ void init_pp(void)
 	/* __STDC__ */
 	macro_def(str2idf("__STDC__", 0), "1", -1, 1, NOUNDEF);
 
+	/* no variable length arrays; there is no __STDC_VERSION__ on purpose */
+	macro_def(str2idf("__STDC_NO_VLA__", 0), "1", -1, 1, NOUNDEF);
+
 	/* defined(??) */
 	macro_def(str2idf("defined", 0), "", 1, 1, NOUNDEF | FUNC);
 }

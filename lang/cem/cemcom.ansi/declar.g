@@ -358,8 +358,16 @@ arrayer(arith *sizep;)
 	'['
 		{ *sizep = (arith)-1; }
 		[
-			constant_expression(&expr)
+			conditional_expression(&expr)
 			{
+				if (!is_ld_cst(expr) && !(expr->ex_flags & EX_ERROR))
+				{
+					error("variable length arrays are not supported (__STDC_NO_VLA__)");
+					free_expression(expr);
+					expr = intexpr((arith)1, INT);
+				}
+				else
+					chk_cst_expr(&expr);
 				check_array_subscript(expr);
 				*sizep = (arith)expr->VL_VALUE;
 				free_expression(expr);
