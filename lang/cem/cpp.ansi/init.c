@@ -94,6 +94,10 @@ void init_pp(void)
 	/* no variable length arrays; there is no __STDC_VERSION__ on purpose */
 	macro_def(str2idf("__STDC_NO_VLA__", 0), "1", -1, 1, NOUNDEF);
 
+	/* alternative spellings of restrict */
+	macro_def(str2idf("__restrict", 0), "restrict", -1, 8, NOUNDEF);
+	macro_def(str2idf("__restrict__", 0), "restrict", -1, 8, NOUNDEF);
+
 	/* defined(??) */
 	macro_def(str2idf("defined", 0), "", 1, 1, NOUNDEF | FUNC);
 }

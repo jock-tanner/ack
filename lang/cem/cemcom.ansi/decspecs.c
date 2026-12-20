@@ -158,6 +158,8 @@ void do_decspecs(struct decspecs* ds)
 	}
 	if (ds->ds_notypegiven && !options['i'])
 		error("type specifier missing (implicit int)");
+	if (ds->ds_restrict && tp->tp_fund != POINTER)
+		error("restrict applies only to pointers");
 	ds->ds_type = qualifier_type(tp, ds->ds_typequal);
 }
 

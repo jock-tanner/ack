@@ -117,6 +117,10 @@ single_decl_specifier /* non_empty */ (struct decspecs *ds;)
 	{	ds->ds_inline = 1;
 	}
 |
+	RESTRICT
+	{	ds->ds_restrict = 1;	/* accepted and ignored */
+	}
+|
 	VOLATILE
 	{	if (ds->ds_typequal & TQ_VOLATILE)
 			error("repeated type qualifier");
@@ -791,6 +795,8 @@ type_qualifier_list(int *qual;)
 				error("repeated type qualifier");
 			*qual |= TQ_CONST;
 		}
+	|
+		RESTRICT	/* accepted and ignored */
 	|
 		STKSPACE
 		{	if (*qual & TQ_STACK)

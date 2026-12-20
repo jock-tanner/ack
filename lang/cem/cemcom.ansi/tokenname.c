@@ -84,6 +84,7 @@ struct tokenname tkidf[] =	{	/* names of the identifier tokens */
 	{INLINE, "inline"},
 	{LONG, "long"},
 	{REGISTER, "register"},
+	{RESTRICT, "restrict"},
 	{RETURN, "return"},
 	{SHORT, "short"},
 	{SIGNED, "signed"},
