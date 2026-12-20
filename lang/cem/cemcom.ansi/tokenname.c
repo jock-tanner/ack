@@ -101,6 +101,7 @@ struct tokenname tkidf[] =	{	/* names of the identifier tokens */
 	{WHILE, "while"},
 
 	{VOID, "void"},
+	{BOOL, "_Bool"},
 	{CHAR, "char"},
 	{INT, "int"},
 	{FLOAT, "float"},

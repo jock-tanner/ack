@@ -16,6 +16,7 @@ struct type
 	short tp_fund; /* fundamental type */
 	char tp_unsigned;
 	char tp_typequal; /* type qualifier */
+	char tp_bool; /* CHAR: the _Bool type */
 	char tp_flex; /* STRUCT: ends in a flexible array member */
 	int tp_align;
 	arith tp_size; /* -1 if declared but not defined */
@@ -70,7 +71,7 @@ struct type
 #define TQ_CONST    0x02
 #define TQ_STACK    0x04 /* the object is in the stack space (__stack) */
 
-extern struct type *schar_type, *uchar_type, *short_type, *ushort_type, *word_type, *uword_type,
+extern struct type *bool_type, *schar_type, *uchar_type, *short_type, *ushort_type, *word_type, *uword_type,
     *int_type, *uint_type, *long_type, *ulong_type, *lnglng_type, *ulnglng_type, *float_type,
     *double_type, *lngdbl_type, *void_type, *string_type, *funint_type, *error_type;
 

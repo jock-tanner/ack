@@ -160,7 +160,7 @@ single_decl_specifier /* non_empty */ (struct decspecs *ds;)
 		ds->ds_unsigned = DOT;
 	}
 |
-	[ VOID | CHAR | INT | FLOAT | DOUBLE ]
+	[ VOID | BOOL | CHAR | INT | FLOAT | DOUBLE ]
 	{
 		idf2type(dot.tk_idf, &ds->ds_type);
 		ds->ds_typedef = 0;

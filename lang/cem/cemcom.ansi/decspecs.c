@@ -195,6 +195,7 @@ struct type* qualifier_type(struct type* tp, int typequal)
 	{
 		dtp = create_type(fund);
 		dtp->tp_unsigned = tp->tp_unsigned;
+		dtp->tp_bool = tp->tp_bool;
 		dtp->tp_align = tp->tp_align;
 		dtp->tp_typequal = typequal;
 		dtp->tp_size = tp->tp_size;

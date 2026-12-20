@@ -1,18 +1,14 @@
 /*
- * stdarg.h - variable arguments
- *
- * (c) copyright 1987 by the Vrije Universiteit, Amsterdam, The Netherlands.
- * See the copyright notice in the ACK home directory, in the file "Copyright".
+ * stdbool.h - boolean type and values
  */
 /* $Id$ */
 
 #ifndef _STDBOOL_H
 #define _STDBOOL_H
 
-typedef int bool;
-
-#define bool    int
+#define bool    _Bool
 #define true    1
 #define false   0
+#define __bool_true_false_are_defined 1
 
 #endif

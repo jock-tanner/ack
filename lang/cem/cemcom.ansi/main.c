@@ -197,6 +197,8 @@ static void init(void)
 
 	schar_type = standard_type(CHAR, 0, 1, (arith)1);
 	uchar_type = standard_type(CHAR, UNSIGNED, 1, (arith)1);
+	bool_type = standard_type(CHAR, UNSIGNED, 1, (arith)1);
+	bool_type->tp_bool = 1;
 
 	short_type = standard_type(SHORT, 0, short_align, short_size);
 	ushort_type = standard_type(SHORT, UNSIGNED, short_align, short_size);
@@ -249,6 +251,7 @@ static void init(void)
 
 	/* Define the standard type identifiers. */
 	add_def(str2idf("char", 0), TYPEDEF, schar_type, L_UNIVERSAL);
+	add_def(str2idf("_Bool", 0), TYPEDEF, bool_type, L_UNIVERSAL);
 	add_def(str2idf("int", 0), TYPEDEF, int_type, L_UNIVERSAL);
 	add_def(str2idf("float", 0), TYPEDEF, float_type, L_UNIVERSAL);
 	add_def(str2idf("double", 0), TYPEDEF, double_type, L_UNIVERSAL);

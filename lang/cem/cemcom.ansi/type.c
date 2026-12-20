@@ -25,7 +25,7 @@
  line parameters.
  */
 struct type *schar_type, *uchar_type, *short_type, *ushort_type, *word_type, *uword_type, *int_type,
-    *uint_type, *long_type, *ulong_type, *lnglng_type, *ulnglng_type, *float_type, *double_type,
+    *bool_type, *uint_type, *long_type, *ulong_type, *lnglng_type, *ulnglng_type, *float_type, *double_type,
     *lngdbl_type, *void_type, *string_type, *funint_type, *error_type;
 
 struct type* pa_type; /* Pointer-Arithmetic type	*/
@@ -40,6 +40,7 @@ struct type* create_type(int fund)
 	ntp->tp_fund = fund;
 	ntp->tp_size = (arith)-1;
 	ntp->tp_flex = 0;
+	ntp->tp_bool = 0;
 
 	return ntp;
 }

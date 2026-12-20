@@ -235,6 +235,14 @@ void ch3cast(struct expr** expp, int oper, struct type* tp)
 		return;
 	}
 #endif /* NOBITFIELD */
+	if (tp->tp_bool && !oldtp->tp_bool && (oldtp->tp_fund == POINTER || is_arith_type(oldtp)))
+	{
+		/* conversion to _Bool is a comparison with zero */
+		ch3bin(expp, NOTEQUAL, intexpr((arith)0, INT));
+		exp = *expp;
+		oldtp = exp->ex_type;
+		was_lvalue = in_stack = 0;
+	}
 	switch (oper)
 	{
 		default:
@@ -480,7 +488,7 @@ int equal_type(struct type* tp, struct type* otp, int qual_lev, int diag)
 {
 	if (tp == otp)
 		return 1;
-	if (!tp || !otp || (tp->tp_fund != otp->tp_fund) || (tp->tp_unsigned != otp->tp_unsigned)
+	if (!tp || !otp || (tp->tp_fund != otp->tp_fund) || (tp->tp_unsigned != otp->tp_unsigned) || tp->tp_bool != otp->tp_bool
 	    || (tp->tp_align != otp->tp_align))
 		return 0;
 	if (tp->tp_size != otp->tp_size)
