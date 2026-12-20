@@ -233,6 +233,11 @@ static void getactuals(struct repl *repl, struct idf *idf)
 				error("illegal macro call");
 				return;
 			}
+			if ((idf->id_macro->mc_flag & VARIADIC) && argcnt == nps - 1) {
+				/* the commas belong to the argument of "..." */
+				stash(repl, ',', 1);
+				continue;
+			}
 			stash(repl, '\0', 1);
 			args->a_expvec[argcnt] = args->a_expbuf;
 			args->a_rawvec[argcnt] = args->a_rawbuf;
@@ -243,6 +248,14 @@ static void getactuals(struct repl *repl, struct idf *idf)
 				fatal("argument vector overflow");
 			newarg(args);
 		}
+		stash(repl, '\0', 1);
+		args->a_expvec[argcnt] = args->a_expbuf;
+		args->a_rawvec[argcnt] = args->a_rawbuf;
+		++argcnt;
+	}
+	if ((idf->id_macro->mc_flag & VARIADIC) && argcnt == nps - 1) {
+		/* nothing for "..." (not allowed in C99, but harmless) */
+		newarg(args);
 		stash(repl, '\0', 1);
 		args->a_expvec[argcnt] = args->a_expbuf;
 		args->a_rawvec[argcnt] = args->a_rawbuf;

@@ -384,6 +384,8 @@ static void do_include(void)
 	}
 }
 
+static int va_def; /* the macro being defined ends in "..." */
+
 static void do_define(void)
 {
 	/*	do_define() interprets a #define control line.
@@ -396,6 +398,7 @@ static void do_define(void)
 	int length; /* length of the replacement text	*/
 	int ch;
 
+	va_def = 0;
 	/* read the #defined macro's name	*/
 	if (!(str = GetIdentifier(1)))
 	{
@@ -422,7 +425,7 @@ static void do_define(void)
 	/* UnGetChar() is not right when replacement starts with a '/' */
 	ChPushBack(ch);
 	repl_text = get_text((nformals > 0) ? formals : 0, &length);
-	macro_def(str2idf(str, 0), repl_text, nformals, length, NOFLAG);
+	macro_def(str2idf(str, 0), repl_text, nformals, length, va_def ? VARIADIC : NOFLAG);
 	LineNumber++;
 }
 
@@ -599,6 +602,27 @@ static int getparams(char* buf[], char parbuf[])
 	}
 	for (;;)
 	{ /* eat the formal parameter list	*/
+		if (c == '.')
+		{ /* "...": the rest of the arguments, named __VA_ARGS__ */
+			if (GetChar() != '.' || GetChar() != '.')
+			{
+				error("#define: bad formal parameter");
+				return -1;
+			}
+			if (ptr + sizeof("__VA_ARGS__") >= &parbuf[PARBUFSIZE])
+				fatal("formal parameter buffer overflow");
+			*pbuf++ = ptr;
+			strcpy(ptr, "__VA_ARGS__");
+			va_def = 1;
+			c = skipspaces(GetChar(), 0);
+			if (c != ')')
+			{
+				error("#define: \"...\" must be the last formal parameter");
+				return -1;
+			}
+			*pbuf = (char*)0;
+			return pbuf - buf;
+		}
 		if (class(c) != STIDF && class(c) != STELL)
 		{
 			error("#define: bad formal parameter");

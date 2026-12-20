@@ -12,6 +12,7 @@
 #define	FUNC		0x1		/* function attached    */
 #define NOUNDEF		0x2		/* reserved macro	*/
 #define NOREPLACE	0x4		/* prevent recursion	*/
+#define VARIADIC	0x8		/* the last formal is __VA_ARGS__ (...)	*/
 
 #define	FORMALP 0200	/* mask for creating macro formal parameter	*/
 
