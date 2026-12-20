@@ -16,6 +16,7 @@ struct type
 	short tp_fund; /* fundamental type */
 	char tp_unsigned;
 	char tp_typequal; /* type qualifier */
+	char tp_flex; /* STRUCT: ends in a flexible array member */
 	int tp_align;
 	arith tp_size; /* -1 if declared but not defined */
 	struct type* tp_pointer; /* to POINTER */

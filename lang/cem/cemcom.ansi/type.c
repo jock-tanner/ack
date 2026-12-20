@@ -39,6 +39,7 @@ struct type* create_type(int fund)
 
 	ntp->tp_fund = fund;
 	ntp->tp_size = (arith)-1;
+	ntp->tp_flex = 0;
 
 	return ntp;
 }

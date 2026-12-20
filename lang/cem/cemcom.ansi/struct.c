@@ -74,11 +74,29 @@ void add_sel( /* this is horrible */
 	    given in sdefpp; the hook itself must still be empty.
 	*/
 	arith offset;
+	int flex = 0;
+	struct type* et;
 
 	struct tag* tg = stp->tp_idf->id_tag; /* or union */
 	struct sdef* sdef = idf->id_sdef;
 	struct sdef* newsdef;
 	int lvl = tg->tg_level;
+
+	/* flexible array member: the last member of a struct, of unknown size */
+	if (stp->tp_flex)
+		error("member after a flexible array member");
+	if (stp->tp_fund == STRUCT && fd == 0 && tp->tp_fund == ARRAY && tp->tp_size < 0
+	    && tp->tp_up->tp_size >= 0 && !tp->tp_up->tp_flex)
+	{
+		if (!stp->tp_sdef)
+			error("flexible array member in a struct with no other named member");
+		else
+			flex = 1;
+	}
+	for (et = tp; et->tp_fund == ARRAY; et = et->tp_up)
+		;
+	if (et->tp_fund == STRUCT && et->tp_flex)
+		error("struct with a flexible array member used as a member");
 
 	if (stp->tp_fund == STRUCT)
 	{
@@ -137,7 +155,13 @@ void add_sel( /* this is horrible */
 	*sdefpp = &newsdef->sd_sdef;
 
 	/* update the size of the struct/union upward	*/
-	if (stp->tp_fund == STRUCT && fd == 0)
+	if (flex)
+	{
+		stp->tp_flex = 1;
+		stp->tp_align = lcm(stp->tp_align, tp->tp_align);
+		*szp = offset;
+	}
+	else if (stp->tp_fund == STRUCT && fd == 0)
 	{
 		/*	Note: the case that a bitfield is declared is
 		    handled by add_field() !
