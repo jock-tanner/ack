@@ -10,6 +10,7 @@
 #include <assert.h>
 #include <alloc.h>
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include "parameters.h"
 #include "input.h"
@@ -52,6 +53,7 @@ static arith char_constant(char*);
 static char* string_token(char*, int, int*);
 static int quoted(int);
 static int hex_val(int);
+static void hexflt2tok(char*, struct token*);
 static void strflt2tok(char[], struct token*);
 static void strint2tok(char[], struct token*);
 
@@ -337,7 +339,20 @@ go_on: /* rescan, the following character has been read	*/
 				store(ch);
 				if (ch == '.')
 					flags |= FLG_DOTSEEN;
-				if (ch == 'e' || ch == 'E')
+				if ((ch == 'p' || ch == 'P') && np - buf >= 3 && buf[0] == '0'
+				    && (buf[1] == 'x' || buf[1] == 'X'))
+				{
+					/* binary exponent of a hexadecimal floating constant */
+					flags |= FLG_DOTSEEN;
+					ch = GetChar();
+					if (ch == '+' || ch == '-')
+					{
+						store(ch);
+						ch = GetChar();
+					}
+				}
+				else if ((ch == 'e' || ch == 'E')
+				         && !(np - buf >= 3 && buf[0] == '0' && (buf[1] == 'x' || buf[1] == 'X')))
 				{
 					flags |= FLG_ESEEN;
 					ch = GetChar();
@@ -534,6 +549,100 @@ int GetChar(void)
 	return (LexSave = ch);
 }
 
+/* A hexadecimal floating constant (C99) is converted to a decimal one, which
+ * the rest of the compiler understands.  The value is computed exactly (the
+ * mantissa is kept in 64 bits) and printed with enough digits.
+ */
+static void hexflt2tok(char* fltbuf, struct token* ptok)
+{
+	char* cp = fltbuf + 2;
+	unsigned long long mant = 0;
+	int ndig = 0, fracdig = 0, dropped = 0, infrac = 0, esign = 1, expo = 0, malformed = 0;
+	long double v;
+	char out[64];
+
+	for (;; cp++)
+	{
+		if (*cp == '.' && !infrac)
+		{
+			infrac = 1;
+			continue;
+		}
+		if (!is_hex((unsigned char)*cp))
+			break;
+		ndig++;
+		if (mant >> 60)
+		{
+			/* more digits than the mantissa holds */
+			if (!infrac)
+				dropped++;
+		}
+		else
+		{
+			mant = mant << 4 | hex_val(*cp);
+			if (infrac)
+				fracdig++;
+		}
+	}
+	if (ndig == 0)
+		malformed++;
+	if (*cp == 'p' || *cp == 'P')
+	{
+		cp++;
+		if (*cp == '+' || *cp == '-')
+			esign = *cp++ == '-' ? -1 : 1;
+		if (!is_dig((unsigned char)*cp))
+			malformed++;
+		while (is_dig((unsigned char)*cp))
+		{
+			if (expo < 100000)
+				expo = expo * 10 + (*cp - '0');
+			cp++;
+		}
+	}
+	else
+		malformed++; /* the exponent is mandatory */
+	if (*cp == 'f' || *cp == 'F')
+	{
+		ptok->tk_fund = FLOAT;
+		cp++;
+	}
+	else if (*cp == 'l' || *cp == 'L')
+	{
+		ptok->tk_fund = LNGDBL;
+		cp++;
+	}
+	else
+		ptok->tk_fund = DOUBLE;
+	if (*cp)
+		malformed++;
+	if (!malformed)
+	{
+		long e = (long)esign * expo - 4L * fracdig + 4L * dropped;
+
+		v = (long double)mant;
+		if (e > 20000 || e < -20000)
+			malformed++;
+		else
+		{
+			for (; e > 0 && v != 0; e--)
+				v *= 2.0L;
+			for (; e < 0 && v != 0; e++)
+				v *= 0.5L;
+			if (v > 1.0e4000L)
+				malformed++;
+		}
+	}
+	if (malformed)
+	{
+		lexerror("malformed floating constant");
+		ptok->tk_fval = strdup("0.0");
+		return;
+	}
+	sprintf(out, "%.21Le", v);
+	ptok->tk_fval = strdup(out);
+}
+
 /* strflt2tok only checks the syntax of the floating-point number and
  * selects the right type for the number.
  */
@@ -542,6 +651,11 @@ static void strflt2tok(char fltbuf[], struct token* ptok)
 	char* cp = fltbuf;
 	int malformed = 0;
 
+	if (cp[0] == '0' && (cp[1] == 'x' || cp[1] == 'X'))
+	{
+		hexflt2tok(fltbuf, ptok);
+		return;
+	}
 	while (is_dig((unsigned char)*cp))
 		cp++;
 	if (*cp == '.')

@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <assert.h>
 #include <stdlib.h>
+#include <string.h>
 #include "parameters.h"
 #include <alloc.h>
 #include <flt_arith.h>
@@ -133,6 +134,8 @@ void dot2expr(struct expr** expp)
 	}
 }
 
+extern char* func_name;
+
 void idf2expr(struct expr* expr)
 {
 	/*	Dot contains an identifier which is turned into an
@@ -143,6 +146,24 @@ void idf2expr(struct expr* expr)
 	struct idf* idf = dot.tk_idf; /* != 0*/
 	struct def* def = idf->id_def;
 
+	if (def == 0 && level >= L_LOCAL && func_name && strcmp(idf->id_text, "__func__") == 0)
+	{
+		/* C99 predefined identifier: the name of the enclosing function,
+		 * given as a string literal.
+		 */
+		int len = strlen(func_name) + 1;
+		char* str = malloc(len);
+
+		memcpy(str, func_name, len);
+		expr->ex_file = dot.tk_file;
+		expr->ex_line = dot.tk_line;
+		expr->ex_type = string_type;
+		expr->ex_flags |= EX_READONLY;
+		expr->ex_class = String;
+		expr->SG_VALUE = str;
+		expr->SG_LEN = len;
+		return;
+	}
 	if (def == 0)
 	{
 		if (AHEAD == '(')
