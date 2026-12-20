@@ -42,6 +42,21 @@
 #define con_nullbyte()	C_con_ucon("0", (arith)1)
 #define aggregate_type(tp) ((tp)->tp_fund == ARRAY || (tp)->tp_fund == STRUCT)
 
+/* Designated initializers.  The data is written as one forward stream, so
+ * the designators of one aggregate must name its elements in increasing
+ * order; the skipped elements are zero filled.
+ */
+#define MAXDESIG 8
+struct desig
+{
+	int d_index; /* 1: [d_val], 0: .d_idf */
+	arith d_val;
+	struct idf* d_idf;
+};
+static struct desig dl[MAXDESIG];
+static int ndl, dpos;
+#define DREM() (ndl - dpos)
+
 extern char options[];
 static int gen_error;
 static int pack_level;
@@ -55,6 +70,15 @@ struct type **gen_tphead(struct type **, int);
 struct type **gen_tpmiddle(void);
 struct sdef *gen_align_to_next(struct e_stack *);
 void gen_tpend(void);
+static void finish_level(struct e_stack *);
+static void add_desig(int, struct expr *, struct idf *);
+static struct type **desig_head(struct type **, int);
+static struct type **desig_middle(void);
+static struct type **desig_array(struct e_stack *, struct desig *, arith);
+static struct type **desig_struct(struct e_stack *, struct desig *, int);
+static struct type **desig_union(struct e_stack *, struct desig *, int);
+static struct type **desig_fail(struct e_stack *);
+static struct type **desig_target(struct type **);
 void check_and_pad(struct expr **, struct type **);
 void pad(struct type *);
 void check_ival(struct expr **, struct type *);
@@ -132,17 +156,38 @@ initial_value_list(struct type **tpp; struct expr **expp;)
 	  int err_flag = gen_error;
 	}
 :
-			{ if (tpp) tpp2 = gen_tphead(tpp, 0); }
+			{ ndl = dpos = 0; }
+	designation?
+			{ if (tpp) tpp2 = gen_tphead(tpp, 0);
+			  else if (ndl) error("designator in a scalar initializer");
+			}
 	initial_value(tpp2, &e1)
 			{ if (!tpp) init_expression(&expp, e1); }
 	[%while (AHEAD != '}')		/* >>> conflict on ',' */
 		','
-			{ if (tpp) tpp2 = gen_tpmiddle(); }
+			{ ndl = dpos = 0; }
+		designation?
+			{ if (tpp) tpp2 = gen_tpmiddle();
+			  else if (ndl) error("designator in a scalar initializer");
+			}
 		initial_value(tpp2, &e1)
 			{ if (!tpp) init_expression(&expp, e1); }
 	]*
 			{ if (tpp && ! err_flag) gen_tpend(); }
 	','?				/* optional trailing comma */
+;
+
+designation
+	{ struct expr *e; struct idf *idf; }
+:
+	[
+		'[' constant_expression(&e) ']'
+			{ add_desig(1, e, 0); }
+	|
+		'.' identifier(&idf)
+			{ add_desig(0, 0, idf); }
+	]+
+	'='
 ;
 
 {
@@ -202,11 +247,11 @@ struct type **arr_elem(struct type **tpp, struct e_stack *p)
 {
 	struct type *tp = *tpp;
 
-	if (tp->tp_up->tp_fund == CHAR && AHEAD == STRING && p->elem_count == 1) {
+	if (tp->tp_up->tp_fund == CHAR && DOT == STRING && p->elem_count == 1) {
 		p->nelem = 1;
 		return tpp;
 	}
-	if (AHEAD == '{' || (! aggregate_type(tp->tp_up) && tp->tp_up->tp_fund != UNION))
+	if (DOT == '{' || (! aggregate_type(tp->tp_up) && tp->tp_up->tp_fund != UNION))
 		return &(tp->tp_up);
 	return gen_tphead(&(tp->tp_up), 1);
 }
@@ -233,13 +278,14 @@ struct type **gen_tphead(struct type **tpp, int nest)
 		return 0;
 	}
 	if (gen_error) return tpp;
+	if (DREM() > 0) return desig_head(tpp, nest);
 	if (tp->tp_fund == UNION) {
 		/* Here, we saw a {, which could be the start of a union
 		   initializer. It could, however, also be the start of the
 		   initializer for the first union field ...
 		*/
 		sd = tp->tp_sdef;
-		if (AHEAD != '{' &&
+		if (DOT != '{' &&
 		    (aggregate_type(sd->sd_type) || 
 		     sd->sd_type->tp_fund == UNION)) {
 			/* In this case, assume that it is the start of the
@@ -283,7 +329,7 @@ struct type **gen_tphead(struct type **tpp, int nest)
 			return 0;
 		}
 		p->s_def = sd;
-		if (AHEAD != '{' && aggregate_type(sd->sd_type)) {
+		if (DOT != '{' && aggregate_type(sd->sd_type)) {
 			return gen_tphead(&(sd->sd_type), 1);
 		}
 		return &(sd->sd_type);
@@ -307,6 +353,7 @@ struct type **gen_tpmiddle(void)
 		if (p) return p->s_tpp;
 		return 0;
 	}
+	if (DREM() > 0) return desig_middle();
 again:
 	tp = *(p->s_tpp);
 	switch(tp->tp_fund) {
@@ -348,7 +395,7 @@ again:
 			too_many_initialisers();
 			return p->s_tpp;
 		}
-		if (AHEAD != '{' && aggregate_type(sd->sd_type)) {
+		if (DOT != '{' && aggregate_type(sd->sd_type)) {
 			return gen_tphead(&(sd->sd_type), 1);
 		}
 		return &(sd->sd_type);
@@ -372,50 +419,54 @@ struct sdef *gen_align_to_next(struct e_stack *p)
 	return sd;
 }
 
+static void finish_level(struct e_stack *p)
+{
+	struct type *tp = *(p->s_tpp);
+	struct sdef *sd;
+
+	switch(tp->tp_fund) {
+	case UNION:
+		sd = p->s_def;
+		p->bytes_upto_here +=
+			size_of_type(sd->sd_type, "selector");
+		while (p->bytes_upto_here++ < tp->tp_size)
+			con_nullbyte();
+		break;
+	case ARRAY:
+		if (tp->tp_size == -1) {
+			*(p->s_tpp) = construct_type(ARRAY, tp->tp_up,
+				0, p->elem_count, NO_PROTO);
+		}
+		else {
+			while (p->nelem-- > p->elem_count) {
+				pad(tp->tp_up);
+			}
+		}
+		break;
+	case STRUCT:
+		sd = gen_align_to_next(p);
+		while (sd) {
+			pad(sd->sd_type);
+			if (sd->sd_sdef)
+				p->bytes_upto_here += zero_bytes(sd);
+			p->bytes_upto_here +=
+				size_of_type(sd->sd_type, "selector");
+			sd = sd->sd_sdef;
+		}
+		while (p->bytes_upto_here++ < tp->tp_size)
+			con_nullbyte();
+		break;
+	}
+}
+
 void gen_tpend(void)
 {
 	struct e_stack *p = p_stack;
-	struct type *tp;
-	struct sdef *sd;
 	int getout = 0;
 
 	while (!getout && p) {
-	    if (!gen_error) {
-		tp = *(p->s_tpp);
-		switch(tp->tp_fund) {
-		case UNION:
-			sd = p->s_def;
-			p->bytes_upto_here +=
-				size_of_type(sd->sd_type, "selector");
-			while (p->bytes_upto_here++ < tp->tp_size)
-				con_nullbyte();
-			break;
-		case ARRAY:
-			if (tp->tp_size == -1) {
-				*(p->s_tpp) = construct_type(ARRAY, tp->tp_up,
-					0, p->elem_count, NO_PROTO);
-			}
-			else {
-				while (p->nelem-- > p->elem_count) {
-					pad(tp->tp_up);
-				}
-			}
-			break;
-		case STRUCT:
-			sd = gen_align_to_next(p);
-			while (sd) {
-				pad(sd->sd_type);
-				if (sd->sd_sdef)
-					p->bytes_upto_here += zero_bytes(sd);
-				p->bytes_upto_here +=
-					size_of_type(sd->sd_type, "selector");
-				sd = sd->sd_sdef;
-			}
-			while (p->bytes_upto_here++ < tp->tp_size)
-				con_nullbyte();
-			break;
-		}
-	    }
+	    if (!gen_error)
+		finish_level(p);
 	    if (! p->s_nested) getout = 1;
 	    p = p->next;
 	    free_e_stack(p_stack);
@@ -755,5 +806,228 @@ void too_many_initialisers(void)
 {
 	error("too many initializers");
 	gen_error = pack_level;
+}
+
+static void add_desig(int is_index, struct expr *e, struct idf *idf)
+{
+	struct desig *d;
+
+	if (ndl >= MAXDESIG) {
+		error("too many nested designators");
+		if (e) free_expression(e);
+		return;
+	}
+	d = &dl[ndl++];
+	d->d_index = is_index;
+	d->d_val = 0;
+	d->d_idf = idf;
+	if (e) {
+		if (is_ld_cst(e))
+			d->d_val = e->VL_VALUE;
+		free_expression(e);
+	}
+}
+
+static struct type **desig_fail(struct e_stack *p)
+{
+	gen_error = pack_level;
+	dpos = ndl;
+	if (p) {
+		p->nelem = 1;
+		p->elem_count = 1;
+		return p->s_tpp;
+	}
+	return 0;
+}
+
+/*	The element is selected; go on with the remaining designators, or
+	with the value itself.
+*/
+static struct type **desig_target(struct type **tpp)
+{
+	if (DREM() > 0)
+		return gen_tphead(tpp, 1);
+	if (DOT != '{' && (aggregate_type(*tpp)))
+		return gen_tphead(tpp, 1);
+	return tpp;
+}
+
+static struct type **desig_head(struct type **tpp, int nest)
+{
+	struct type *tp = *tpp;
+	struct e_stack *p = new_e_stack();
+	struct desig *d = &dl[dpos++];
+
+	p->next = p_stack;
+	p_stack = p;
+	p->s_nested = nest;
+	p->s_tpp = tpp;
+	p->s_def = 0;
+	switch (tp->tp_fund) {
+	case ARRAY:
+		if (!d->d_index) {
+			error("field designator for an array");
+			return desig_fail(p);
+		}
+		p->nelem = -1;
+		if (tp->tp_size != (arith)-1)
+			p->nelem = tp->tp_size / tp->tp_up->tp_size;
+		p->elem_count = 1;
+		return desig_array(p, d, 0);
+	case STRUCT:
+		if (d->d_index) {
+			error("array designator for a struct");
+			return desig_fail(p);
+		}
+		p->s_def = tp->tp_sdef;
+		p->bytes_upto_here = 0;
+		p->last_offset = -1;
+		return desig_struct(p, d, 1);
+	case UNION:
+		if (d->d_index) {
+			error("array designator for a union");
+			return desig_fail(p);
+		}
+		p->s_def = tp->tp_sdef;
+		p->bytes_upto_here = 0;
+		return desig_union(p, d, 1);
+	default:
+		error("designator for a scalar");
+		return desig_fail(p);
+	}
+}
+
+static int desig_matches(struct e_stack *p, struct desig *d)
+{
+	switch ((*(p->s_tpp))->tp_fund) {
+	case ARRAY:
+		return d->d_index && d->d_val == p->elem_count - 1;
+	case STRUCT:
+	case UNION:
+		return !d->d_index && p->s_def && p->s_def->sd_idf == d->d_idf;
+	}
+	return 0;
+}
+
+static struct type **desig_middle(void)
+{
+	struct e_stack *ents[MAXDESIG + 2];
+	struct e_stack *p;
+	int n = 0, level, k;
+	struct desig *d;
+
+	/* the aggregates that are being initialized, outermost first */
+	for (p = p_stack; p; p = p->next) {
+		if (n >= MAXDESIG + 2)
+			break;
+		ents[n++] = p;
+		if (!p->s_nested)
+			break;
+	}
+	for (k = 0; k < n / 2; k++) {
+		p = ents[k];
+		ents[k] = ents[n - 1 - k];
+		ents[n - 1 - k] = p;
+	}
+	/* a designator that names the element being initialized goes on in it */
+	level = 0;
+	k = 0;
+	while (level + 1 < n && k + 1 < DREM() && desig_matches(ents[level], &dl[dpos + k])) {
+		level++;
+		k++;
+	}
+	dpos += k;
+	while (p_stack != ents[level]) {
+		struct e_stack *nx = p_stack->next;
+
+		finish_level(p_stack);
+		free_e_stack(p_stack);
+		p_stack = nx;
+	}
+	p = p_stack;
+	d = &dl[dpos++];
+	switch ((*(p->s_tpp))->tp_fund) {
+	case ARRAY:
+		if (!d->d_index) {
+			error("field designator for an array");
+			return desig_fail(p);
+		}
+		return desig_array(p, d, p->elem_count);
+	case STRUCT:
+		if (d->d_index) {
+			error("array designator for a struct");
+			return desig_fail(p);
+		}
+		return desig_struct(p, d, 0);
+	default:
+		error("designator out of order or repeated (not supported)");
+		return desig_fail(p);
+	}
+}
+
+/*	done is the number of elements that are complete */
+static struct type **desig_array(struct e_stack *p, struct desig *d, arith done)
+{
+	struct type *tp = *(p->s_tpp);
+	arith k = d->d_val, i;
+
+	if (k < 0 || (p->nelem >= 0 && k >= p->nelem)) {
+		error("array designator out of range");
+		return desig_fail(p);
+	}
+	if (k < done) {
+		error("designator out of order or repeated (not supported)");
+		return desig_fail(p);
+	}
+	for (i = done; i < k; i++)
+		pad(tp->tp_up);
+	p->elem_count = k + 1;
+	return desig_target(&(tp->tp_up));
+}
+
+static struct type **desig_struct(struct e_stack *p, struct desig *d, int first)
+{
+	struct type *tp = *(p->s_tpp);
+	struct sdef *sd, *start, *t;
+
+	for (sd = tp->tp_sdef; sd; sd = sd->sd_sdef)
+		if (sd->sd_type->tp_fund == FIELD) {
+			error("designators in a struct with bit-fields are not supported");
+			return desig_fail(p);
+		}
+	start = first ? p->s_def : gen_align_to_next(p);
+	for (t = start; t && t->sd_idf != d->d_idf; t = t->sd_sdef)
+		;
+	if (!t) {
+		for (sd = tp->tp_sdef; sd && sd->sd_idf != d->d_idf; sd = sd->sd_sdef)
+			;
+		if (sd)
+			error("designator out of order or repeated (not supported)");
+		else
+			error("%s is not a member of the struct", d->d_idf->id_text);
+		return desig_fail(p);
+	}
+	for (sd = start; sd != t; ) {
+		pad(sd->sd_type);
+		sd = next_field(sd, p);
+	}
+	p->s_def = t;
+	return desig_target(&(t->sd_type));
+}
+
+static struct type **desig_union(struct e_stack *p, struct desig *d, int first)
+{
+	struct type *tp = *(p->s_tpp);
+	struct sdef *t;
+
+	for (t = tp->tp_sdef; t && t->sd_idf != d->d_idf; t = t->sd_sdef)
+		;
+	if (!t) {
+		error("%s is not a member of the union", d->d_idf->id_text);
+		return desig_fail(p);
+	}
+	p->s_def = t;
+	p->bytes_upto_here = 0;
+	return desig_target(&(t->sd_type));
 }
 }
