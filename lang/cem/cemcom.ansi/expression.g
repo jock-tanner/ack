@@ -82,13 +82,17 @@ string(struct expr **expp;)
 ;
 
 /* 3.3.2 */
-postfix_expression(struct expr **expp;)
+postfix_expression(struct expr **expp;) :
+	primary(expp)
+	postfix_ops(expp)
+;
+
+postfix_ops(struct expr **expp;)
 	{ int oper; 
 	  struct expr *e1 = 0;
 	  struct idf *idf;
 	}
 :
-	primary(expp)
 	[
 		'[' expression(&e1) ']'
 			{ ch3bin(expp, '[', e1); e1 = 0; }
@@ -128,12 +132,17 @@ unary(struct expr **expp;)
 	{struct type *tp; int oper;}
 :
 %if (first_of_type_specifier(AHEAD) && AHEAD != IDENTIFIER)
-	cast(&tp) unary(expp)
-	{	ch3cast(expp, CAST, tp);
-		(*expp)->ex_flags |= EX_CAST;
-		if (int_size != pointer_size)
-			(*expp)->ex_flags &= ~EX_PTRDIFF;
-	}
+	cast(&tp)
+	[
+		complit(tp, expp) postfix_ops(expp)
+	|
+		unary(expp)
+		{	ch3cast(expp, CAST, tp);
+			(*expp)->ex_flags |= EX_CAST;
+			if (int_size != pointer_size)
+				(*expp)->ex_flags &= ~EX_PTRDIFF;
+		}
+	]
 |
 	postfix_expression(expp)
 |

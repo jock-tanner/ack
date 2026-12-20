@@ -38,6 +38,9 @@
 #include	"estack.h"
 #include    "stack.h"
 #include    "ch3.h"
+#include    "decspecs.h"
+#include    "ch3bin.h"
+#include    "ch3mon.h"
 
 #define con_nullbyte()	C_con_ucon("0", (arith)1)
 #define aggregate_type(tp) ((tp)->tp_fund == ARRAY || (tp)->tp_fund == STRUCT)
@@ -56,6 +59,27 @@ struct desig
 static struct desig dl[MAXDESIG];
 static int ndl, dpos;
 #define DREM() (ndl - dpos)
+
+/* Compound literals: the object is a hidden local, initialized by a chain of
+ * assignments; see complit below.
+ */
+#define CLMAXPATH 12
+#define CLZEROMAX 64
+struct clctx
+{
+	struct idf *obj;		/* the hidden object */
+	struct type *tp;		/* type of this (sub)object */
+	struct desig path[CLMAXPATH];	/* from the object to this one */
+	int npath;
+	struct sdef *sd;		/* next member of a struct */
+	arith idx;			/* next element of an array */
+	arith maxidx;
+	int nitems, had_desig, bad;
+	struct desig cur[CLMAXPATH];	/* the current item, below this one */
+	int ncur;
+	struct type *curtp;
+	struct expr *items;
+};
 
 extern char options[];
 static int gen_error;
@@ -79,6 +103,14 @@ static struct type **desig_struct(struct e_stack *, struct desig *, int);
 static struct type **desig_union(struct e_stack *, struct desig *, int);
 static struct type **desig_fail(struct e_stack *);
 static struct type **desig_target(struct type **);
+static void cl_begin(struct clctx *, struct type *);
+static void cl_position(struct clctx *);
+static void cl_assign(struct clctx *, struct expr *);
+static void cl_sub_begin(struct clctx *, struct clctx *);
+static void cl_sub_end(struct clctx *, struct clctx *);
+static void cl_end(struct clctx *, struct expr **);
+extern arith NewLocal(arith sz, int al, int regtype, int sc);
+extern struct idf *gen_idf(void);
 void check_and_pad(struct expr **, struct type **);
 void pad(struct type *);
 void check_ival(struct expr **, struct type *);
@@ -188,6 +220,41 @@ designation
 			{ add_desig(0, 0, idf); }
 	]+
 	'='
+;
+
+/* 6.5.2.5: ( type-name ) { initializer-list }, inside a function */
+complit(struct type *tp; struct expr **expp;)
+	{ struct clctx cc; }
+:
+	{ cl_begin(&cc, tp); }
+	'{' cl_items(&cc) '}'
+	{ cl_end(&cc, expp); }
+;
+
+cl_items(struct clctx *c;) :
+	cl_item(c)
+	[%while (AHEAD != '}')
+		','
+		cl_item(c)
+	]*
+	','?
+;
+
+cl_item(struct clctx *c;)
+	{ struct expr *e; struct clctx sub; }
+:
+		{ ndl = dpos = 0; }
+	designation?
+		{ cl_position(c); }
+	[
+		%if (DOT == '{')
+		{ cl_sub_begin(c, &sub); }
+		'{' cl_items(&sub) '}'
+		{ cl_sub_end(c, &sub); }
+	|
+		assignment_expression(&e)
+		{ cl_assign(c, e); }
+	]
 ;
 
 {
@@ -1029,5 +1096,409 @@ static struct type **desig_union(struct e_stack *p, struct desig *d, int first)
 	p->s_def = t;
 	p->bytes_upto_here = 0;
 	return desig_target(&(t->sd_type));
+}
+
+/* ---- compound literals ---- */
+
+static struct expr *cl_name(struct idf *idf, struct type *tp)
+{
+	struct expr *n = new_expr();
+
+	memset(n, 0, sizeof(*n));
+	n->ex_file = dot.tk_file;
+	n->ex_line = dot.tk_line;
+	n->ex_type = tp;
+	n->ex_lvalue = tp->tp_fund != ARRAY && tp->tp_fund != FUNCTION;
+	n->ex_class = Value;
+	n->VL_CLASS = Name;
+	n->VL_IDF = idf;
+	n->VL_VALUE = 0;
+	return n;
+}
+
+static void cl_append(struct expr **chain, struct expr *e)
+{
+	if (*chain)
+		ch3bin(chain, ',', e);
+	else
+		*chain = e;
+}
+
+/* an lvalue for the object, followed by the steps a and then b */
+static struct expr *cl_lv(struct clctx *c, struct desig *a, int na, struct desig *b, int nb)
+{
+	struct expr *e = cl_name(c->obj, c->obj->id_def->df_type);
+	int i;
+
+	for (i = 0; i < na + nb; i++) {
+		struct desig *d = i < na ? &a[i] : &b[i - na];
+
+		if (d->d_index)
+			ch3bin(&e, '[', intexpr(d->d_val, INT));
+		else
+			ch3sel(&e, '.', d->d_idf);
+	}
+	return e;
+}
+
+static arith cl_nelem(struct type *tp)
+{
+	if (tp->tp_size < 0)
+		return -1;
+	return tp->tp_size / tp->tp_up->tp_size;
+}
+
+static void cl_begin(struct clctx *c, struct type *tp)
+{
+	struct def *df = new_def();
+
+	memset(c, 0, sizeof(*c));
+	memset(df, 0, sizeof(*df));
+	/* an automatic object is in the stack space */
+	if (options['k'] && tp->tp_fund != FUNCTION)
+		tp = stack_type(tp);
+	c->obj = gen_idf();
+	df->df_level = level;
+	df->df_type = tp;
+	df->df_sc = AUTO;
+	df->df_used = 1;
+	c->obj->id_def = df;
+	c->tp = tp;
+	if (tp->tp_fund == STRUCT || tp->tp_fund == UNION)
+		c->sd = tp->tp_sdef;
+	if (tp->tp_fund == FUNCTION || tp->tp_fund == VOID || tp->tp_fund == ERRONEOUS
+	    || (tp->tp_size < 0 && tp->tp_fund != ARRAY)) {
+		error("compound literal of an incomplete type");
+		c->bad = 1;
+	}
+	if (level < L_LOCAL) {
+		error("compound literal outside a function is not supported");
+		c->bad = 1;
+	}
+}
+
+static struct sdef *cl_skip_anon(struct sdef *sd)
+{
+	while (sd && is_anon_idf(sd->sd_idf))
+		sd = sd->sd_sdef;
+	return sd;
+}
+
+/* find the item that is initialized next, or the one that is designated */
+static void cl_position(struct clctx *c)
+{
+	struct type *t = c->tp;
+	struct sdef *sd;
+	arith n;
+	int i;
+
+	c->ncur = 0;
+	c->curtp = 0;
+	if (c->bad) {
+		ndl = dpos = 0;
+		return;
+	}
+	if (ndl > 0) {
+		c->had_desig = 1;
+		for (i = 0; i < ndl; i++) {
+			struct desig *d = &dl[i];
+
+			if (c->npath + c->ncur >= CLMAXPATH) {
+				error("designators nested too deep");
+				goto fail;
+			}
+			if (t->tp_fund == ARRAY) {
+				if (!d->d_index) {
+					error("field designator for an array");
+					goto fail;
+				}
+				n = cl_nelem(t);
+				if (d->d_val < 0 || (n >= 0 && d->d_val >= n)) {
+					error("array designator out of range");
+					goto fail;
+				}
+				c->cur[c->ncur++] = *d;
+				if (i == 0) {
+					c->idx = d->d_val + 1;
+					if (c->idx > c->maxidx)
+						c->maxidx = c->idx;
+				}
+				t = t->tp_up;
+			}
+			else if (t->tp_fund == STRUCT || t->tp_fund == UNION) {
+				if (d->d_index) {
+					error("array designator for a struct or union");
+					goto fail;
+				}
+				for (sd = t->tp_sdef; sd && sd->sd_idf != d->d_idf; sd = sd->sd_sdef)
+					;
+				if (!sd) {
+					error("%s is not a member", d->d_idf->id_text);
+					goto fail;
+				}
+				c->cur[c->ncur++] = *d;
+				if (i == 0)
+					c->sd = cl_skip_anon(sd->sd_sdef);
+				t = sd->sd_type;
+			}
+			else {
+				error("designator for a scalar");
+				goto fail;
+			}
+		}
+		c->curtp = t;
+		ndl = dpos = 0;
+		c->nitems++;
+		return;
+	fail:
+		ndl = dpos = 0;
+		c->curtp = 0;
+		c->nitems++;
+		return;
+	}
+	switch (t->tp_fund) {
+	case ARRAY:
+		n = cl_nelem(t);
+		if (n >= 0 && c->idx >= n) {
+			error("too many initializers");
+			break;
+		}
+		c->cur[c->ncur].d_index = 1;
+		c->cur[c->ncur].d_val = c->idx;
+		c->cur[c->ncur].d_idf = 0;
+		c->ncur++;
+		c->idx++;
+		if (c->idx > c->maxidx)
+			c->maxidx = c->idx;
+		c->curtp = t->tp_up;
+		break;
+	case STRUCT:
+		sd = cl_skip_anon(c->sd);
+		if (!sd) {
+			error("too many initializers");
+			break;
+		}
+		c->cur[c->ncur].d_index = 0;
+		c->cur[c->ncur].d_idf = sd->sd_idf;
+		c->ncur++;
+		c->sd = sd->sd_sdef;
+		c->curtp = sd->sd_type;
+		break;
+	case UNION:
+		if (c->nitems > 0 || !c->sd) {
+			error("too many initializers");
+			break;
+		}
+		c->cur[c->ncur].d_index = 0;
+		c->cur[c->ncur].d_idf = c->sd->sd_idf;
+		c->ncur++;
+		c->curtp = c->sd->sd_type;
+		break;
+	default:
+		if (c->nitems > 0) {
+			error("too many initializers");
+			break;
+		}
+		c->curtp = t;
+		break;
+	}
+	c->nitems++;
+}
+
+static void cl_assign(struct clctx *c, struct expr *e)
+{
+	struct expr *lv;
+	struct type *t = c->curtp;
+
+	if (!t || c->bad) {
+		free_expression(e);
+		return;
+	}
+	if (e->ex_class == String && c->tp->tp_fund == ARRAY && c->tp->tp_up->tp_fund == CHAR
+	    && c->nitems == 1 && c->ncur == 1 && !c->had_desig) {
+		/* char a[] = { "string" }: the string initializes the array */
+		arith n = cl_nelem(c->tp);
+
+		c->ncur = 0;
+		t = c->curtp = c->tp;
+		if (n < 0) {
+			c->maxidx = e->SG_LEN;
+			c->nitems = (int)c->maxidx;
+		}
+		else if (e->SG_LEN >= n)
+			c->nitems = (int)n;
+	}
+	if (t->tp_fund == ARRAY) {
+		if (e->ex_class == String && t->tp_up->tp_fund == CHAR) {
+			arith i, n = cl_nelem(t);
+
+			if (n >= 0 && e->SG_LEN - 1 > n)
+				error("string is too long for the array");
+			for (i = 0; i < e->SG_LEN && (n < 0 || i < n); i++) {
+				struct desig st;
+				struct expr *v = intexpr((arith)(e->SG_VALUE[i] & 0xFF), INT);
+
+				st.d_index = 1;
+				st.d_val = i;
+				st.d_idf = 0;
+				lv = cl_lv(c, c->path, c->npath, c->cur, c->ncur);
+				ch3bin(&lv, '[', intexpr(i, INT));
+				ch3asgn(&lv, '=', v);
+				cl_append(&c->items, lv);
+				(void)st;
+			}
+			free_expression(e);
+			return;
+		}
+		error("braces are required around an array initializer");
+		free_expression(e);
+		return;
+	}
+	if (e->ex_type->tp_fund == ARRAY)
+		array2pointer(e);
+	lv = cl_lv(c, c->path, c->npath, c->cur, c->ncur);
+	ch3asgn(&lv, '=', e);
+	cl_append(&c->items, lv);
+}
+
+static void cl_sub_begin(struct clctx *c, struct clctx *sub)
+{
+	memset(sub, 0, sizeof(*sub));
+	sub->obj = c->obj;
+	if (!c->curtp || c->npath + c->ncur > CLMAXPATH) {
+		sub->bad = 1;
+		sub->tp = int_type;
+		return;
+	}
+	sub->tp = c->curtp;
+	memcpy(sub->path, c->path, c->npath * sizeof(struct desig));
+	memcpy(sub->path + c->npath, c->cur, c->ncur * sizeof(struct desig));
+	sub->npath = c->npath + c->ncur;
+	if (sub->tp->tp_fund == STRUCT || sub->tp->tp_fund == UNION)
+		sub->sd = sub->tp->tp_sdef;
+	if (sub->tp->tp_size < 0) {
+		error("compound literal of an incomplete type");
+		sub->bad = 1;
+	}
+}
+
+/* zero every scalar below the object at path/n (of type tp) */
+static void cl_zero(struct clctx *c, struct desig *path, int n, struct type *tp,
+		    struct expr **chain, int *budget)
+{
+	struct sdef *sd;
+	arith i, cnt;
+
+	if (n >= CLMAXPATH)
+		return;
+	switch (tp->tp_fund) {
+	case STRUCT:
+		for (sd = tp->tp_sdef; sd; sd = sd->sd_sdef) {
+			if (is_anon_idf(sd->sd_idf))
+				continue;
+			path[n].d_index = 0;
+			path[n].d_idf = sd->sd_idf;
+			cl_zero(c, path, n + 1, sd->sd_type, chain, budget);
+		}
+		break;
+	case UNION:
+		if ((sd = tp->tp_sdef) != 0) {
+			path[n].d_index = 0;
+			path[n].d_idf = sd->sd_idf;
+			cl_zero(c, path, n + 1, sd->sd_type, chain, budget);
+		}
+		break;
+	case ARRAY:
+		cnt = cl_nelem(tp);
+		for (i = 0; i < cnt; i++) {
+			path[n].d_index = 1;
+			path[n].d_val = i;
+			path[n].d_idf = 0;
+			cl_zero(c, path, n + 1, tp->tp_up, chain, budget);
+		}
+		break;
+	default:
+		if (--*budget < 0) {
+			if (*budget == -1)
+				error("compound literal too large to zero fill; give every member a value");
+			return;
+		}
+		{
+			struct expr *lv = cl_lv(c, path, n, 0, 0);
+
+			ch3asgn(&lv, '=', intexpr((arith)0, INT));
+			cl_append(chain, lv);
+		}
+	}
+}
+
+/* the code for the subobject: zeroing if the list is incomplete, then the items */
+static struct expr *cl_finish(struct clctx *c)
+{
+	struct expr *chain = 0;
+	struct type *tp = c->tp;
+	arith total = -1;
+	int complete;
+
+	if (c->bad)
+		return 0;
+	if (tp->tp_fund == ARRAY && tp->tp_size < 0) {
+		if (c->maxidx == 0) {
+			error("compound literal of an incomplete type");
+			return 0;
+		}
+		c->tp = tp = construct_type(ARRAY, tp->tp_up, 0, c->maxidx, NO_PROTO);
+	}
+	if (tp->tp_fund == ARRAY)
+		total = cl_nelem(tp);
+	else if (tp->tp_fund == STRUCT) {
+		struct sdef *sd;
+
+		total = 0;
+		for (sd = tp->tp_sdef; sd; sd = sd->sd_sdef)
+			if (!is_anon_idf(sd->sd_idf))
+				total++;
+	}
+	else
+		total = 1;
+	complete = tp->tp_fund == UNION || (!c->had_desig && c->nitems == total);
+	if (!complete) {
+		struct desig path[CLMAXPATH];
+		int budget = CLZEROMAX;
+
+		memcpy(path, c->path, c->npath * sizeof(struct desig));
+		cl_zero(c, path, c->npath, tp, &chain, &budget);
+	}
+	if (c->items)
+		cl_append(&chain, c->items);
+	return chain;
+}
+
+static void cl_sub_end(struct clctx *c, struct clctx *sub)
+{
+	struct expr *ch = cl_finish(sub);
+
+	if (ch && !c->bad)
+		cl_append(&c->items, ch);
+}
+
+static void cl_end(struct clctx *c, struct expr **expp)
+{
+	struct expr *chain = cl_finish(c);
+	struct expr *addr;
+	struct def *df = c->obj->id_def;
+
+	if (c->bad || !chain) {
+		*expp = intexpr((arith)0, INT);
+		return;
+	}
+	df->df_type = c->tp;
+	df->df_address = NewLocal(c->tp->tp_size, c->tp->tp_align, -1, 0);
+	/* *(chain, &object): the value is an lvalue and has an address */
+	addr = cl_name(c->obj, c->tp);
+	ch3mon(ADDRESSOF, &addr);
+	ch3bin(&chain, ',', addr);
+	ch3mon('*', &chain);
+	*expp = chain;
 }
 }
