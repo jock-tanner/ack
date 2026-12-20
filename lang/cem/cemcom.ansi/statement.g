@@ -22,6 +22,7 @@
 #include	"label.h"
 #include	"expr.h"
 #include	"inline.h"
+#include	"error.h"
 #include	"code.h"
 #include	"stack.h"
 #include	"def.h"
@@ -32,6 +33,10 @@
 
 extern int level;
 extern char options[];
+
+/* the current token starts a declaration rather than a statement */
+#define DECL_AHEAD() ((DOT != IDENTIFIER && AHEAD != ':') \
+		      || (DOT == IDENTIFIER && AHEAD == IDENTIFIER))
 }
 
 /* Each statement construction is stacked in order to trace a
@@ -293,6 +298,7 @@ do_statement
 /* 3.6.5.3 */
 for_statement
 	{	struct expr *e_init = 0, *e_test = 0, *e_incr = 0;
+		int fscope = 0;
 		label l_break = text_label();
 		label l_continue = text_label();
 		label l_body = text_label();
@@ -304,11 +310,21 @@ for_statement
 		}
 	'('
 	[
-		expression(&e_init)
-		{	code_expr(e_init, RVAL, FALSE, NO_LABEL, NO_LABEL);
+		%if (DECL_AHEAD())
+		{	if (DOT == STATIC || DOT == EXTERN || DOT == TYPEDEF)
+				error("only auto or register in a for declaration");
+			stack_level();
+			fscope = 1;
 		}
-	]?
-	';'
+		declaration
+	|
+		[
+			expression(&e_init)
+			{	code_expr(e_init, RVAL, FALSE, NO_LABEL, NO_LABEL);
+			}
+		]?
+		';'
+	]
 		{	C_df_ilb(l_test);
 		}
 	[
@@ -345,6 +361,8 @@ for_statement
 							NO_LABEL, NO_LABEL);
 			C_bra(l_test);
 			C_df_ilb(l_break);
+			if (fscope)
+				unstack_level();
 			unstack_stmt();
 			free_expression(e_init);
 			free_expression(e_test);
@@ -475,15 +493,16 @@ compound_statement
 		{
 			stack_level();
 		}
-	[%while ((DOT != IDENTIFIER && AHEAD != ':') ||
-		 (DOT == IDENTIFIER && AHEAD == IDENTIFIER))
-			/* >>> conflict on TYPE_IDENTIFIER, IDENTIFIER */
+	[%persistent
+		%if (DECL_AHEAD())
 		declaration
 		{
 #ifdef DBSYMTAB
 			decl_seen++;
 #endif /* DBSYMTAB */
 		}
+	|
+		statement
 	]*
 		{
 #ifdef DBSYMTAB
@@ -493,9 +512,6 @@ compound_statement
 			}
 #endif /* DBSYMTAB */
 		}
-	[%persistent
-		statement
-	]*
 	'}'
 		{
 			unstack_level();
