@@ -53,7 +53,6 @@ extern int	fputc(int _c, FILE *_stream);
 extern int	fputs(const char *_s, FILE *_stream);
 extern int	getc(FILE *_stream);
 extern int	getchar(void);
-extern char	*gets(char *_s);
 extern int	putc(int _c, FILE *_stream);
 extern int	putchar(int _c);
 extern int	puts(const char *_s);

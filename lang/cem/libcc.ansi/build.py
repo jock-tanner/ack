@@ -125,7 +125,6 @@ for plat in PLATS:
             "./core/stdio/fwrite.c",
             "./core/stdio/getc.c",
             "./core/stdio/getchar.c",
-            "./core/stdio/gets.c",
             "./core/stdio/getw.c",
             "./core/stdio/putc.c",
             "./core/stdio/putchar.c",
